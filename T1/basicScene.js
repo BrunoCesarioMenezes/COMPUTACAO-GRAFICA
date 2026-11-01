@@ -81,6 +81,8 @@ function createControlsMenu() {
     menu.innerHTML = `
         <div class="controls-title">CONTROLES</div>
         <div class="control-row"><span><b>W A S D</b></span><span>Movimentar</span></div>
+        <div class="control-row"><span><b>Shift</b></span><span>Correr (segurar)</span></div>
+        <div class="control-row"><span><b>Espaço</b></span><span>Pular</span></div>
         <div class="control-row"><span><b>Mouse</b></span><span>Olhar</span></div>
         <div class="control-row"><span><b>C</b></span><span>Trocar câmera</span></div>
         <div class="control-row"><span><b>Mouse (qualquer)</b></span><span>Atirar</span></div>

@@ -1837,7 +1837,7 @@ function createStoneStair(parent, mats, cfg) {
     }
 
     const slopeLength = Math.hypot(length, height);
-    const rampMaterial = new THREE.MeshBasicMaterial({ visible: false });
+    const rampMaterial = new THREE.MeshLambertMaterial({ visible: false });
     const ramp = mesh(
         new THREE.BoxGeometry(
             axis === 'z' ? width - wallThickness * 2 : slopeLength,
@@ -3402,7 +3402,7 @@ function createCourtyardGround(parent, mats) {
   // O sistema de colisao trabalha com caixas delimitadoras. Tres caixas
   // transparentes reproduzem a mesma forma concava sem sustentar o jogador
   // sobre o vazio do recuo em L.
-  const colliderMaterial = new THREE.MeshBasicMaterial({
+  const colliderMaterial = new THREE.MeshLambertMaterial({
     transparent: true,
     opacity: 0,
     depthWrite: false
@@ -3497,7 +3497,7 @@ function createExternalAccess(parent, mats) {
   // que pequenas frestas entre geometrias façam a câmera cair no vazio.
   const bridgeCollider = box(
     parent,
-    new THREE.MeshBasicMaterial({ visible: false }),
+    new THREE.MeshLambertMaterial({ visible: false }),
     5.0,
     0.24,
     bridgeLength + 0.8,

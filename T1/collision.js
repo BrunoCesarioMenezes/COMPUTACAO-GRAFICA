@@ -5,6 +5,7 @@ export const PLAYER_RADIUS = 0.35;
 export const MAX_STEP_HEIGHT = 0.9;
 
 const GRAVITY = 20.0;
+const JUMP_SPEED = 8.0; // Altura aproximada de 1,6 m.
 const MAX_FALL_SPEED = 16.0;
 const STAIR_SMOOTH_SPEED = 14.0;
 const STAIR_EXIT_SMOOTH_SPEED = 10.0;
@@ -14,9 +15,53 @@ const SUPPORT_MARGIN = 0.08;
 let meshes = [];
 let currentRoot = null;
 let verticalVelocity = 0;
-let grounded = true;
+let grounded = false;
+let jumping = false;
 let stairMode = false;
 let stairTargetY = null;
+
+// Um novo pulo só é permitido depois de tocar o chão.
+export function jump() {
+    if (!grounded) return false;
+    verticalVelocity = JUMP_SPEED;
+    grounded = false;
+    jumping = true;
+    stairMode = false;
+    stairTargetY = null;
+    return true;
+}
+
+function updateJump(camera, delta) {
+    const footY = camera.position.y - PLAYER_EYE_HEIGHT;
+    let floorY = getFloorBelow(camera.position);
+    const rampY = getRampSurface(camera.position);
+    if (rampY !== null && rampY <= footY + FLOOR_TOLERANCE) {
+        floorY = floorY === null ? rampY : Math.max(floorY, rampY);
+    }
+
+    verticalVelocity = Math.max(verticalVelocity - GRAVITY * delta, -MAX_FALL_SPEED);
+    let nextY = camera.position.y + verticalVelocity * delta;
+    if (verticalVelocity > 0) {
+        for (const obj of meshes) {
+            if (obj.userData.isRamp || obj.userData.isStep) continue;
+            const box = getBox(obj);
+            if (!isOverBox(camera.position, box, PLAYER_RADIUS)) continue;
+            if (box.min.y < camera.position.y - FLOOR_TOLERANCE || box.min.y > nextY) continue;
+            const target = camera.position.clone();
+            target.y = nextY;
+            if (isInsideCollisionOpening(obj, target, nextY - PLAYER_EYE_HEIGHT, nextY)) continue;
+            nextY = box.min.y;
+            verticalVelocity = 0;
+        }
+    }
+    if (verticalVelocity <= 0 && floorY !== null && nextY <= floorY + PLAYER_EYE_HEIGHT) {
+        nextY = floorY + PLAYER_EYE_HEIGHT;
+        verticalVelocity = 0;
+        grounded = true;
+        jumping = false;
+    }
+    camera.position.y = nextY;
+}
 
 function updateMeshes(root) {
     if (root === currentRoot) return;
@@ -246,6 +291,10 @@ function fall(camera, floorY, delta) {
 }
 
 function updateVertical(camera, delta) {
+    if (jumping) {
+        updateJump(camera, delta);
+        return;
+    }
     const footY = camera.position.y - PLAYER_EYE_HEIGHT;
     const rampY = getRampSurface(camera.position);
 

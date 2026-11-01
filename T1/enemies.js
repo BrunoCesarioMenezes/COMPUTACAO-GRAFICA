@@ -82,8 +82,23 @@ export const DEFAULT_SPAWNS = [
   // Pátio
   { type: 'dragon', path: [[8, 0, -26], [16, 0, -4]] },
 
-  // Sobre a muralha leste
-  { type: 'guardian', path: [[42, WALKWAY_Y, -30], [42, WALKWAY_Y, -13]] }
+  // Segue o recuo da muralha leste: entra em x=34 e retorna a x=42.
+  // Repete as quinas na volta para não fechar a rota em diagonal sobre o vão.
+  {
+    type: 'guardian',
+    path: [
+      [42, WALKWAY_Y, -30],
+      [42, WALKWAY_Y, -28],
+      [34, WALKWAY_Y, -28],
+      [34, WALKWAY_Y, -12],
+      [42, WALKWAY_Y, -12],
+      [42, WALKWAY_Y, -10],
+      [42, WALKWAY_Y, -12],
+      [34, WALKWAY_Y, -12],
+      [34, WALKWAY_Y, -28],
+      [42, WALKWAY_Y, -28]
+    ]
+  }
 ];
 
 
@@ -166,7 +181,7 @@ function createHealthBar() {
 
   const back = new THREE.Mesh(
     new THREE.PlaneGeometry(HEALTH_BAR_WIDTH + 0.08, HEALTH_BAR_HEIGHT + 0.08),
-    new THREE.MeshBasicMaterial({ color: 'rgb(15, 15, 18)', transparent: true, opacity: 0.8, fog: false })
+    new THREE.MeshLambertMaterial({ color: 'rgb(15, 15, 18)', transparent: true, opacity: 0.8, fog: false })
   );
   group.add(back);
 
@@ -176,7 +191,7 @@ function createHealthBar() {
 
   const fill = new THREE.Mesh(
     fillGeo,
-    new THREE.MeshBasicMaterial({ color: 'rgb(80, 220, 90)', transparent: true, fog: false })
+    new THREE.MeshLambertMaterial({ color: 'rgb(80, 220, 90)', transparent: true, fog: false })
   );
   fill.position.set(-HEALTH_BAR_WIDTH / 2, 0, 0.001);
   group.add(fill);
@@ -244,7 +259,7 @@ class Enemy {
     const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
     const hitbox = new THREE.Mesh(
       new THREE.BoxGeometry(size.x * 0.6, size.y * 0.9, size.z * 0.6),
-      new THREE.MeshBasicMaterial({ visible: false })
+      new THREE.MeshLambertMaterial({ visible: false })
     );
     hitbox.position.y = size.y / 2;
     hitbox.userData.enemy = this;

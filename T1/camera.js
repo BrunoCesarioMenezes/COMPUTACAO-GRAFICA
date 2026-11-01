@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PointerLockControls } from '../build/jsm/controls/PointerLockControls.js';
 import { OrbitControls } from '../build/jsm/controls/OrbitControls.js';
-import { resolveCollisions } from './collision.js';
+import { resolveCollisions, jump } from './collision.js';
 
 // No topo do arquivo, após os imports, adicione:
 let onShootCallback = null;
@@ -28,6 +28,13 @@ const savedPosition = new THREE.Vector3();
 const savedQuaternion = new THREE.Quaternion();
 
 const MOVE_SPEED = 10.0;
+const RUN_MULTIPLIER = 1.8;
+const heldShiftKeys = new Set();
+
+function resetMovement() {
+    Object.keys(moveState).forEach(key => { moveState[key] = false; });
+    heldShiftKeys.clear();
+}
 
 export function setupCamera(renderer, scene) {
     camera = new THREE.PerspectiveCamera(
@@ -58,6 +65,8 @@ export function setupCamera(renderer, scene) {
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('blur', resetMovement);
+    pointerControls.addEventListener('unlock', resetMovement);
 
     return camera;
 }
@@ -124,6 +133,17 @@ function onKeyDown(event) {
             moveState.right = true;
             break;
 
+        case 'ShiftLeft':
+        case 'ShiftRight':
+            heldShiftKeys.add(event.code);
+            break;
+        case 'Space':
+            if (!isOrbitMode && pointerControls.isLocked) {
+                event.preventDefault();
+                if (!event.repeat) jump();
+            }
+            break;
+
         // Alternar modo de câmera via tecla 'c'
         case 'KeyC':
             toggleCameraMode();
@@ -133,6 +153,10 @@ function onKeyDown(event) {
 
 function onKeyUp(event) {
     switch (event.code) {
+        case 'ShiftLeft':
+        case 'ShiftRight':
+            heldShiftKeys.delete(event.code);
+            break;
         case 'KeyW':
         case 'ArrowUp':
             moveState.forward = false;
@@ -211,28 +235,22 @@ export function getIsOrbitMode() {
 export function updateCamera(delta, castleRoot = null) {
     if (!isOrbitMode && pointerControls.isLocked) {
 
-        const oldPosition = camera.position.clone();
+        // Passos curtos mantêm as colisões estáveis também durante a corrida.
+        const frameDelta = Math.min(delta, 0.05);
+        const steps = Math.max(1, Math.ceil(frameDelta / (1 / 120)));
+        const stepDelta = frameDelta / steps;
+        const forward = Number(moveState.forward) - Number(moveState.backward);
+        const right = Number(moveState.right) - Number(moveState.left);
+        const length = Math.hypot(forward, right) || 1;
+        const speed = MOVE_SPEED * (heldShiftKeys.size ? RUN_MULTIPLIER : 1);
 
-        // Movimento normal do PointerLockControls
-        if (moveState.forward) {
-            pointerControls.moveForward(MOVE_SPEED * delta);
-        }
-
-        if (moveState.backward) {
-            pointerControls.moveForward(-MOVE_SPEED * delta);
-        }
-
-        if (moveState.left) {
-            pointerControls.moveRight(-MOVE_SPEED * delta);
-        }
-
-        if (moveState.right) {
-            pointerControls.moveRight(MOVE_SPEED * delta);
-        }
-
-        // Corrige a posição caso tenha ocorrido uma colisão
-        if (castleRoot) {
-            resolveCollisions(camera, oldPosition, castleRoot, delta);
+        for (let i = 0; i < steps; i++) {
+            const oldPosition = camera.position.clone();
+            pointerControls.moveForward(forward / length * speed * stepDelta);
+            pointerControls.moveRight(right / length * speed * stepDelta);
+            if (castleRoot) {
+                resolveCollisions(camera, oldPosition, castleRoot, stepDelta);
+            }
         }
 
     } else if (isOrbitMode) {
