@@ -13,27 +13,8 @@ function getToastElement() {
 
   toastElement = document.createElement('div');
 
-  Object.assign(toastElement.style, {
-    position: 'fixed',
-    top: '22%',
-    left: '50%',
-    transform: 'translateX(-50%)',
-    padding: '10px 22px',
-    background: 'rgba(15, 15, 18, 0.82)',
-    color: '#ffe9a8',
-    fontFamily: 'Arial, sans-serif',
-    fontSize: '18px',
-    fontWeight: 'bold',
-    letterSpacing: '1px',
-    borderRadius: '8px',
-    border: '1px solid rgba(255, 210, 110, 0.35)',
-    zIndex: '1001',
-    userSelect: 'none',
-    pointerEvents: 'none',
-    opacity: '0',
-    transition: 'opacity 0.25s'
-  });
-
+  toastElement.className = 'hud-panel game-toast';
+  toastElement.setAttribute('role', 'status');
   document.body.appendChild(toastElement);
   return toastElement;
 }

@@ -127,22 +127,8 @@ export class LightingSystem {
   _buildClockLabel() {
     this.clockLabel = document.createElement('div');
 
-    Object.assign(this.clockLabel.style, {
-      position: 'fixed',
-      top: '20px',
-      right: '20px',
-      padding: '8px 14px',
-      background: 'rgba(15, 15, 18, 0.82)',
-      color: '#fff',
-      fontFamily: 'Arial, sans-serif',
-      fontSize: '14px',
-      borderRadius: '8px',
-      border: '1px solid rgba(255,255,255,0.15)',
-      zIndex: '1000',
-      userSelect: 'none',
-      pointerEvents: 'none'
-    });
-
+    this.clockLabel.id = 'time-hud';
+    this.clockLabel.className = 'hud-panel';
     document.body.appendChild(this.clockLabel);
   }
 
@@ -170,8 +156,7 @@ export class LightingSystem {
     this.renderer.setClearColor(this.scene.background);
     this.scene.fog = new THREE.Fog(p.fog.color, p.fog.near, p.fog.far);
 
-    this.clockLabel.innerHTML =
-      `${this.isNight ? '🌙' : '☀️'} <b>${p.label}</b>`;
+    this.clockLabel.textContent = `${this.isNight ? 'Noite' : 'Dia'} · ${p.label}`;
 
     this.listeners.forEach(fn => fn(this.isNight));
   }

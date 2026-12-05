@@ -1,5 +1,40 @@
 import * as THREE from 'three';
 
+// Manchas em coordenadas de mundo evitam repetir o envelhecimento a cada
+// ladrilho da textura. A normal da alvenaria continua sendo amostrada pelo Three.
+function limestoneFinish(shader) {
+  shader.vertexShader = 'varying vec3 stonePosition;\n' + shader.vertexShader.replace(
+    '#include <begin_vertex>',
+    '#include <begin_vertex>\nstonePosition = (modelMatrix * vec4(position, 1.0)).xyz;'
+  );
+  shader.fragmentShader = `
+    varying vec3 stonePosition;
+    float stoneHash(vec3 p) {
+      p = fract(p * .3183099 + .1) * 17.0;
+      return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+    float stoneNoise(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f*f*(3.0-2.0*f);
+      float a = mix(stoneHash(i), stoneHash(i + vec3(1,0,0)), f.x);
+      float b = mix(stoneHash(i + vec3(0,1,0)), stoneHash(i + vec3(1,1,0)), f.x);
+      float c = mix(stoneHash(i + vec3(0,0,1)), stoneHash(i + vec3(1,0,1)), f.x);
+      float d = mix(stoneHash(i + vec3(0,1,1)), stoneHash(i + vec3(1,1,1)), f.x);
+      return mix(mix(a,b,f.y), mix(c,d,f.y), f.z);
+    }
+  ` + shader.fragmentShader.replace('#include <map_fragment>', `
+    vec3 stoneTexel = texture2D(map, vMapUv).rgb;
+    float tone = dot(stoneTexel, vec3(.2126,.7152,.0722));
+    float patches = stoneNoise(stonePosition * .27) * .64 + stoneNoise(stonePosition * .83) * .36;
+    vec3 limestone = mix(vec3(.82,.89,.95), vec3(1.15,1.00,.80), patches);
+    vec3 stoneBase = (vec3(.12) + mix(vec3(tone), stoneTexel, .22) * 1.07) * limestone;
+    float lowerWall = (1.0 - smoothstep(-.4, 1.9, stonePosition.y)) * smoothstep(.40,.78,patches);
+    diffuseColor.rgb *= mix(stoneBase, stoneBase * vec3(.63,.78,.55), lowerWall * .46);
+    diffuseColor.rgb *= .90 + .20 * patches;
+  `);
+}
+
 export function createMaterials(manager) {
   const loader = new THREE.TextureLoader(manager);
   function texture(path, color = true) {
@@ -12,27 +47,36 @@ export function createMaterials(manager) {
 
   const stone = texture('displacement/rockWall_original.jpg');
   const relief = texture('displacement/rockWall_Normal.jpg', false);
+  const dressedStone = texture('cement.jpg');
   const planks = texture('floorWood.jpg');
   const metal = texture('darkcement.jpg');
   const grass = texture('grass.jpg');
-  const sand = texture('sand.jpg');
+  const gravel = texture('Pebbles/Pebbles_002_COLOR.jpg');
+  const gravelNormal = texture('Pebbles/Pebbles_002_NRM.jpg', false);
   function surface(map, color, tile, extra = {}) {
     const material = new THREE.MeshPhongMaterial({ map, color, shininess: 8, ...extra });
     material.userData.tile = tile;
     return material;
   }
   function masonry(color) {
-    return surface(stone, color, 2.45, { normalMap: relief, normalScale: new THREE.Vector2(0.8, 0.8) });
+    const material = new THREE.MeshStandardMaterial({
+      color, map: stone, normalMap: relief, normalScale: new THREE.Vector2(.44, .44), roughness: .91
+    });
+    material.userData.tile = 1.85;
+    material.onBeforeCompile = limestoneFinish;
+    return material;
   }
 
   return {
-    stone: masonry(0xd3c9b4), stoneLight: masonry(0xf6e9d0), stoneDark: masonry(0x928b7e),
-    opening: masonry(0x635b50),
-    wood: surface(planks, 0xc28e62, 2.4, { bumpMap: planks, bumpScale: 0.08 }),
+    stone: masonry(0xf0e7d7), stoneLight: masonry(0xfff6e4), stoneDark: masonry(0xc5b6a3),
+    opening: masonry(0x73695e),
+    pedestal: surface(dressedStone, 0xd9c8aa, .68, { bumpMap: dressedStone, bumpScale: .034 }),
+    pedestalTrim: surface(dressedStone, 0xafa18b, .72, { bumpMap: dressedStone, bumpScale: .026 }),
+    wood: surface(planks, 0xb49a83, 2.4, { bumpMap: planks, bumpScale: 0.08 }),
     woodDark: surface(planks, 0x876044, 2.4, { bumpMap: planks, bumpScale: 0.08 }),
     iron: surface(metal, 0x858e96, 1.4, { shininess: 45, specular: 0x9b9c9a }),
     grass: surface(grass, 0xa9ad82, 5), grassDark: surface(grass, 0x87946b, 5),
-    sand: surface(sand, 0xd3b68a, 4)
+    sand: surface(gravel, 0xc4ad8a, .72, { normalMap: gravelNormal, normalScale: new THREE.Vector2(.38, .38) })
   };
 }
 

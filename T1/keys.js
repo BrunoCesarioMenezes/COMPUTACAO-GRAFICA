@@ -186,26 +186,12 @@ export class KeySystem {
   _buildHud() {
     this.hud = document.createElement('div');
 
-    Object.assign(this.hud.style, {
-      position: 'fixed',
-      top: '20px',
-      left: '20px',
-      padding: '10px 14px',
-      background: 'rgba(15, 15, 18, 0.82)',
-      color: '#fff',
-      fontFamily: 'Arial, sans-serif',
-      fontSize: '13px',
-      borderRadius: '8px',
-      border: '1px solid rgba(255,255,255,0.15)',
-      zIndex: '1000',
-      userSelect: 'none',
-      pointerEvents: 'none'
-    });
-
+    this.hud.id = 'key-hud';
+    this.hud.className = 'hud-panel';
     this.hud.innerHTML = `
-      <div style="font-weight:bold;letter-spacing:1px;margin-bottom:8px">CHAVES</div>
-      <div class="key-icons" style="display:flex;gap:8px"></div>
-      <div class="key-status" style="margin-top:8px;font-size:12px;opacity:0.8"></div>
+      <div class="hud-title">Chaves</div>
+      <div class="key-icons"></div>
+      <div class="key-status"></div>
     `;
 
     this.icons = [];
@@ -213,12 +199,8 @@ export class KeySystem {
 
     for (let i = 0; i < TOTAL_KEYS; i++) {
       const icon = document.createElement('div');
-      Object.assign(icon.style, {
-        width: '18px',
-        height: '18px',
-        borderRadius: '50%',
-        transition: 'all 0.2s'
-      });
+      icon.className = 'key-icon';
+      icon.setAttribute('role', 'img');
       iconRow.appendChild(icon);
       this.icons.push(icon);
     }
@@ -235,12 +217,8 @@ export class KeySystem {
       icon.title = `${name} · ${placed ? 'no pedestal' : carried ? 'no inventário' : 'a encontrar'}`;
       icon.setAttribute('aria-label', icon.title);
       icon.textContent = placed ? '✓' : mark;
-      Object.assign(icon.style, {
-        display: 'grid', placeItems: 'center', color: carried ? '#141414' : color,
-        background: carried ? color : 'transparent',
-        border: `1px ${carried || placed ? 'solid' : 'dashed'} ${color}`,
-        opacity: carried || placed ? '1' : '0.65'
-      });
+      icon.dataset.state = placed ? 'placed' : carried ? 'carried' : 'missing';
+      icon.style.setProperty('--key-color', color);
     });
     this.statusLine.textContent =
       `Pedestais: ${this.placed.size}/${TOTAL_KEYS}` + (this.cheatActive ? '  ·  modo K' : '');

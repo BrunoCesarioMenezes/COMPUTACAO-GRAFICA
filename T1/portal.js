@@ -10,25 +10,37 @@ function createPlaque(key) {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const background = ctx.createLinearGradient(0, 0, 128, 256);
-  background.addColorStop(0, key.color);
-  background.addColorStop(.22, '#202622');
-  background.addColorStop(.78, '#141919');
-  background.addColorStop(1, key.color);
+  background.addColorStop(0, '#544330');
+  background.addColorStop(.26, '#2d2820');
+  background.addColorStop(.78, '#1c1e1c');
+  background.addColorStop(1, '#423427');
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, 128, 256);
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#a08656';
+  ctx.strokeRect(6, 6, 116, 244);
+  ctx.lineWidth = 2;
   ctx.strokeStyle = key.color;
-  ctx.strokeRect(9, 9, 110, 238);
+  ctx.strokeRect(13, 13, 102, 230);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(26, 156);
+  ctx.lineTo(26, 99);
+  ctx.quadraticCurveTo(26, 71, 64, 52);
+  ctx.quadraticCurveTo(102, 71, 102, 99);
+  ctx.lineTo(102, 156);
+  ctx.closePath();
+  ctx.stroke();
   ctx.fillStyle = key.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '76px serif';
+  ctx.font = '65px Georgia, serif';
   ctx.fillText(key.mark, 64, 122);
   ctx.font = 'bold 21px serif';
   ctx.fillText(key.name.toUpperCase(), 64, 195);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshPhongMaterial({ map, emissive: key.color, emissiveMap: map, emissiveIntensity: .3 });
+  return new THREE.MeshStandardMaterial({ map, roughness: .62, metalness: .14, emissive: key.color, emissiveMap: map, emissiveIntensity: .14 });
 }
 
 const DEFAULT_POSITION = new THREE.Vector3(0, 0, -13);
@@ -262,28 +274,31 @@ export class Portal {
       this.root.add(group);
 
       // Base em degraus
-      part(new THREE.BoxGeometry(1.15, 0.22, 1.15), this.mats.stoneDark, group, 0, 0.11, 0);
-      part(new THREE.BoxGeometry(0.9, 0.16, 0.9), this.mats.stone, group, 0, 0.30, 0);
+      part(new THREE.BoxGeometry(1.15, 0.22, 1.15), this.mats.pedestalTrim, group, 0, 0.11, 0);
+      part(new THREE.BoxGeometry(0.9, 0.16, 0.9), this.mats.pedestal, group, 0, 0.30, 0);
+
+      part(new THREE.CylinderGeometry(.36, .39, .08, 8), this.mats.pedestalTrim, group, 0, .40, 0);
+      part(new THREE.CylinderGeometry(.32, .31, .08, 8), this.mats.pedestalTrim, group, 0, 1.29, 0);
 
       // Fuste octogonal
       const shaftHeight = PEDESTAL_HEIGHT - 0.38 - 0.28;
       part(
         new THREE.CylinderGeometry(0.28, 0.34, shaftHeight, 8),
-        this.mats.stone, group, 0, 0.38 + shaftHeight / 2, 0
+        this.mats.pedestal, group, 0, 0.38 + shaftHeight / 2, 0
       );
 
       const plaque = createPlaque(key);
       for (const angle of [Math.PI / 8, Math.PI + Math.PI / 8]) {
-        const panel = part(new THREE.PlaneGeometry(.19, .69), plaque, group,
-          Math.sin(angle) * .294, .85, Math.cos(angle) * .294);
+        const panel = part(new THREE.PlaneGeometry(.205, .67), plaque, group,
+          Math.sin(angle) * .298, .85, Math.cos(angle) * .298);
         panel.rotation.set(-.06, angle, 0, 'YXZ');
         panel.castShadow = false;
         panel.userData.noCollision = panel.userData.noProjectileHit = true;
       }
 
       // Capitel
-      part(new THREE.BoxGeometry(0.8, 0.14, 0.8), this.mats.stoneTrim, group, 0, PEDESTAL_HEIGHT - 0.21, 0);
-      part(new THREE.CylinderGeometry(0.34, 0.28, 0.14, 8), this.mats.stone, group, 0, PEDESTAL_HEIGHT - 0.07, 0);
+      part(new THREE.BoxGeometry(0.8, 0.14, 0.8), this.mats.pedestalTrim, group, 0, PEDESTAL_HEIGHT - 0.21, 0);
+      part(new THREE.CylinderGeometry(0.34, 0.28, 0.14, 8), this.mats.pedestal, group, 0, PEDESTAL_HEIGHT - 0.07, 0);
 
       // Suporte em anel onde a chave repousa
       const cradle = part(

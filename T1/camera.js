@@ -143,39 +143,7 @@ function createCrosshair() {
     // 1. Container centralizado invisível
     crosshairElement = document.createElement('div');
     crosshairElement.id = 'crosshair';
-    crosshairElement.style.position = 'absolute';
-    crosshairElement.style.top = '50%';
-    crosshairElement.style.left = '50%';
-    crosshairElement.style.width = '20px';  // Área total da cruz
-    crosshairElement.style.height = '20px';
-    crosshairElement.style.transform = 'translate(-50%, -50%)';
-    crosshairElement.style.pointerEvents = 'none';
-    crosshairElement.style.zIndex = '1000';
-
-    // Estilo comum para as barras da cruz
-    const barStyle = (bar) => {
-        bar.style.position = 'absolute';
-        bar.style.backgroundColor = 'white'; // Cor da mira
-        bar.style.top = '50%';
-        bar.style.left = '50%';
-        bar.style.transform = 'translate(-50%, -50%)';
-    };
-
-    // 2. Barra Horizontal
-    const horizontalBar = document.createElement('div');
-    barStyle(horizontalBar);
-    horizontalBar.style.width = '16px';  // Largura da mira
-    horizontalBar.style.height = '2px';  // Espessura do traço
-
-    // 3. Barra Vertical
-    const verticalBar = document.createElement('div');
-    barStyle(verticalBar);
-    verticalBar.style.width = '2px';   // Espessura do traço
-    verticalBar.style.height = '16px'; // Altura da mira
-
-    // Adiciona as barras ao container e o container ao corpo da página
-    crosshairElement.appendChild(horizontalBar);
-    crosshairElement.appendChild(verticalBar);
+    crosshairElement.setAttribute('aria-hidden', 'true');
     document.body.appendChild(crosshairElement);
 }
 

@@ -171,7 +171,7 @@ function init() {
     renderer.render(scene, camera);
   }
 
-  return { render, enemiesReady: enemies.ready };
+  return { render, ready: Promise.allSettled([enemies.ready, environment.ready]) };
 }
 
 let game;
@@ -195,7 +195,10 @@ try {
   };
   loadingManager.itemStart(initialization);
   game = init();
-  game.enemiesReady.catch(error => { assetError ??= error; }).finally(() => loadingManager.itemEnd(initialization));
+  game.ready.then(results => {
+    assetError ??= results.find(result => result.status === 'rejected')?.reason;
+    loadingManager.itemEnd(initialization);
+  });
   game.render();
 } catch (error) {
   showError(error);

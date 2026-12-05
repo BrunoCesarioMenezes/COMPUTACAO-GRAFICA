@@ -15,16 +15,16 @@
       <h1 id="screen-title">Castelo de Bodiam</h1>
       <p id="screen-status" role="status">Preparando o castelo…</p>
       <progress id="load-progress" aria-label="Carregamento" max="1" value="0"></progress>
-      <button id="screen-action" type="button" disabled>START</button>
+      <button id="screen-action" type="button" disabled>Iniciar</button>
     </div>
   </section>
 
-  <section id="health" aria-label="Vida do jogador" hidden>
+  <section id="health" class="hud-panel" aria-label="Vida do jogador" hidden>
     <label for="health-bar">Vida <span id="health-status"></span></label>
     <progress id="health-bar" max="100" value="100"></progress>
   </section>
 
-  <details id="controls" hidden>
+  <details id="controls" class="hud-panel" hidden>
     <summary>Controles</summary>
     <dl>
       <dt>W A S D / setas</dt><dd>Movimentar</dd>

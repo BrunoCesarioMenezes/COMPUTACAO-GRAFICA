@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Water } from '../build/jsm/objects/Water.js';
 import Fire from '../libs/util/shaders/fire.js';
 import { applySurfaceUVs } from './materials.js';
+import { loadScenery, addSceneryInstances } from './scenery.js';
 
 const noise = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -86,54 +87,52 @@ function createLandscape(parent, materials) {
   tile(parent, 'Estrada leste da margem', 5.3, 355, 125, -52.5, .245, materials.sand);
   tile(parent, 'Estrada norte', 250, 5.3, 0, 125, .245, materials.sand);
 
-  const bark = materials.woodDark;
-  const oak = new THREE.MeshPhongMaterial({ color: 0x4c673a, flatShading: true });
-  const pine = new THREE.MeshPhongMaterial({ color: 0x254a39, flatShading: true });
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.22, .42, 4.2, 6), bark, 120);
-  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.7, 1), oak, 60);
-  const needles = new THREE.InstancedMesh(new THREE.ConeGeometry(2.25, 5.9, 7), pine, 120);
-  for (const batch of [trunks, crowns, needles]) {
-    batch.userData.noCollision = batch.userData.noProjectileHit = true;
-    batch.castShadow = batch.receiveShadow = true;
-    parent.add(batch);
-  }
+  applySurfaceUVs(parent);
+}
+
+function addTrees(parent, models) {
   const tree = new THREE.Object3D();
-  const trunkCollider = new THREE.CylinderGeometry(.21, .37, 3.7, 6);
+  const trunk = new THREE.CylinderGeometry(.23, .35, 3.1, 6);
   const invisible = new THREE.MeshBasicMaterial({ visible: false });
+  const batches = new Map();
   let seed = 91827;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
-  function instance(batch, index, x, y, z, scale, angle) {
-    tree.position.set(x, y, z);
-    tree.scale.setScalar(scale);
-    tree.rotation.y = angle;
-    tree.updateMatrix();
-    batch.setMatrixAt(index, tree.matrix);
-  }
-  for (let i = 0; i < 120; i++) {
+
+  for (let i = 0; i < 104; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const z = -220 + random() * 380;
-    let x = side * (133 + random() * 61);
-    if (i < 30) x = side * (7 + random() * 18);
-    const treeZ = i < 30 ? -130 - random() * 88 : z;
-    const scale = .72 + random() * .7;
-    const angle = random() * Math.PI * 2;
-    instance(trunks, i, x, .20 + 2.1 * scale, treeZ, scale, angle);
-    const collider = new THREE.Mesh(trunkCollider, invisible);
-    collider.position.set(x, .20 + 1.85 * scale, treeZ);
-    collider.scale.setScalar(scale);
+    const approach = i < 24;
+    const x = side * (approach ? 6 + random() * 24 : 133 + random() * 61);
+    const z = approach ? -132 - random() * 85 : -218 + random() * 368;
+    const type = i % 9 === 0 ? 'maple' : 'pine';
+    const height = (type === 'maple' ? 8 : 6.4) * (.8 + random() * .55);
+    const { bounds } = models[type];
+    const scale = height / (bounds.max.y - bounds.min.y);
+    const center = bounds.getCenter(new THREE.Vector3());
+    tree.position.set(x, .20, z);
+    tree.scale.setScalar(scale);
+    tree.rotation.y = random() * Math.PI * 2;
+    tree.updateMatrix();
+    const transform = tree.matrix.clone().multiply(
+      new THREE.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z)
+    );
+    const sector = approach ? 'acesso' : z < 0 ? 'margem sul' : 'margem norte';
+    const key = `${type} ${sector} ${side}`;
+    if (!batches.has(key)) batches.set(key, { type, sector, transforms: [] });
+    batches.get(key).transforms.push(transform);
+
+    const collider = new THREE.Mesh(trunk, invisible);
+    collider.name = 'Colisor do tronco';
+    collider.userData.noProjectileHit = true;
+    collider.position.set(x, 1.75, z);
     parent.add(collider);
-    if (i % 4 < 2) {
-      instance(crowns, Math.floor(i / 4) * 2 + i % 2, x, 4.9 * scale, treeZ, scale, angle);
-    } else {
-      const slot = (Math.floor(i / 4) * 2 + i % 2) * 2;
-      instance(needles, slot, x, 4.85 * scale, treeZ, scale, angle);
-      instance(needles, slot + 1, x, 6.6 * scale, treeZ, scale * .72, angle);
-    }
   }
-  applySurfaceUVs(parent);
+
+  for (const { type, sector, transforms } of batches.values()) {
+    addSceneryInstances(parent, models[type], transforms, type === 'maple' ? 'Bordos' : 'Pinheiros', sector === 'acesso');
+  }
 }
 
 export function createEnvironment(scene, castle, portal, manager) {
@@ -160,41 +159,57 @@ export function createEnvironment(scene, castle, portal, manager) {
   scene.add(...skies);
 
   const fireMap = loader.load('../assets/textures/fire.png');
-  const positions = [
-    [-4, 2.0, -48], [4, 2.0, -48],
-    ...castle.torchAnchors,
-    ...portal.pedestals.map(({ group }) => [group.position.x, 2.0, portal.root.position.z + group.position.z + .48])
-  ];
-  const handle = new THREE.CylinderGeometry(.056,.10,.78,8);
-  const cup = new THREE.CylinderGeometry(.15,.075,.15,9);
-  const torches = positions.map(([x,y,z], index) => {
-    const group = new THREE.Group();
-    group.position.set(x,y,z);
-    scene.add(group);
-    const stick = new THREE.Mesh(handle, castle.materials.woodDark);
-    stick.position.y = -.35;
-    const rim = new THREE.Mesh(cup, castle.materials.iron);
-    rim.position.y = .022;
-    const flame = new Fire(fireMap);
-    flame.scale.set(.46,.78,.46);
-    flame.position.y = .385;
-    flame.setFileScale(new THREE.Vector3(1,1.7,1));
-    const light = new THREE.PointLight(0xffa355, 16, 8, 2);
-    light.position.y = .53;
-    group.add(stick, rim, flame, light);
-    group.traverse(object => { object.userData.noProjectileHit = true; });
-    return { flame, light, phase: index * 2.39 };
+  const torches = [];
+  const ready = loadScenery(manager).then(models => {
+    addTrees(landscape, models);
+
+    const anchors = [...castle.torchAnchors];
+    for (const { group } of portal.pedestals) {
+      // Face octogonal lateral, livre das duas placas de cor.
+      const yaw = 3 * Math.PI / 8;
+      const normal = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      const position = group.localToWorld(normal.clone().multiplyScalar(.292).setY(.84));
+      anchors.push({ position, yaw: yaw + group.rotation.y, scale: .52 });
+    }
+
+    const mount = new THREE.Object3D();
+    const matrix = [];
+    const torchBack = models.torch.bounds.min.z;
+    const torchTop = models.torch.bounds.max.y;
+
+    for (const { position, yaw, scale = .82 } of anchors) {
+      mount.rotation.y = yaw;
+      mount.scale.setScalar(scale);
+      // Encosta o ponto traseiro do modelo na alvenaria.
+      mount.position.copy(position).addScaledVector(
+        new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), .008 - torchBack * scale
+      );
+      mount.updateMatrix();
+      matrix.push(mount.matrix.clone());
+
+      const flame = new Fire(fireMap);
+      flame.position.set(0, torchTop + .16, .27).applyMatrix4(mount.matrix);
+      flame.scale.set(.48, .62, .48).multiplyScalar(scale);
+      flame.setFileScale(new THREE.Vector3(1, 1.55, 1));
+      flame.userData.noProjectileHit = true;
+      const light = new THREE.PointLight(0xffa355, 0, 7.5, 2);
+      light.position.copy(flame.position);
+      light.position.y += .12;
+      scene.add(flame, light);
+      torches.push({ flame, light, phase: torches.length * 2.39, scale });
+    }
+    addSceneryInstances(scene, models.torch, matrix, 'Tochas de parede');
   });
 
   let fireTime = 0;
   const fireClock = { update() {}, getElapsed: () => fireTime };
   return {
+    ready,
     setNight(night) {
       skies[0].visible = !night;
       skies[1].visible = night;
-      water.material.uniforms.waterColor.value.set(night ? 0x15313d : 0x365f5a);
+      water.material.uniforms.waterColor.value.set(night ? 0x182c30 : 0x4c6750);
       water.material.uniforms.sunColor.value.set(night ? 0x99abd0 : 0xffedd0);
-      for (const torch of torches) torch.light.intensity = night ? 20 : 9;
     },
     update(delta, time, camera, night) {
       for (const sky of skies) {
@@ -202,8 +217,8 @@ export function createEnvironment(scene, castle, portal, manager) {
         sky.material.uniforms.time.value = time;
       }
       water.material.uniforms.time.value += delta * .58;
-      for (const { flame, light, phase } of torches) {
-        light.intensity = (night ? 21 : 9) + 2 * Math.sin(time * 9 + phase) + Math.sin(time * 17 + phase);
+      for (const { flame, light, phase, scale } of torches) {
+        light.intensity = scale * ((night ? 23 : 10) + 2 * Math.sin(time * 9 + phase) + Math.sin(time * 17 + phase));
         fireTime = time + phase;
         flame.update(fireClock);
       }

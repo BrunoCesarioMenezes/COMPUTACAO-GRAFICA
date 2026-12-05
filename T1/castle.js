@@ -447,7 +447,10 @@ function createCornerTower(
   group.name =
     name;
 
-  group.userData.torchAnchor = new THREE.Vector3(x - Math.sign(x) * 1.5, 14.85, z - Math.sign(z) * 2.1);
+  group.userData.torchAnchors = [{
+    position: new THREE.Vector3(x - Math.sign(x) * 4.6, 14.55, z + 2.6),
+    yaw: Math.PI
+  }];
   parent.add(group);
 
 
@@ -651,9 +654,10 @@ function createRectTower(
     rotationY;
 
   if (walkthroughAxis) {
-    group.userData.torchAnchor = walkthroughAxis === 'x'
-      ? new THREE.Vector3(0, 14.9, -2.15)
-      : new THREE.Vector3(-2.15, 14.9, 0);
+    group.userData.torchAnchors = [walkthroughAxis === 'x'
+      ? { position: new THREE.Vector3(1.25, 14.55, -2.6), yaw: 0 }
+      : { position: new THREE.Vector3(-2.6, 14.55, 1.25), yaw: Math.PI / 2 }
+    ];
   }
   parent.add(group);
 
@@ -1561,6 +1565,10 @@ function createGatehouse(
   // lados. O vão central continua livre pela collisionOpening criada no CSG e
   // pelo corredor principal tratado no sistema de colisão.
   mainPortico.userData.noCollision = false;
+  group.userData.torchAnchors = [-1, 1].map(side => ({
+    position: new THREE.Vector3(side * (openingWidth / 2 + 1.35), 1.58, -3.8),
+    yaw: Math.PI
+  }));
 
 
   // ==============================================================
@@ -1804,8 +1812,6 @@ function createInternalBuilding(
     name;
 
 
-  group.userData.torchAnchor = new THREE.Vector3(x - width / 2 + 1.25, 2.05, z);
-
   parent.add(
     group
   );
@@ -1814,6 +1820,11 @@ function createInternalBuilding(
   const wallThickness =
     1;
 
+
+  group.userData.torchAnchors = [{
+    position: new THREE.Vector3(x - width / 2 + wallThickness / 2, 1.75, z - depth * .20),
+    yaw: Math.PI / 2
+  }];
 
   const doorWidth =
     3;
@@ -2969,8 +2980,14 @@ export function createCastle(
   applySurfaceUVs(root);
   const torchAnchors = [];
   root.traverse(object => {
-    const anchor = object.userData.torchAnchor;
-    if (anchor) torchAnchors.push(object.localToWorld(anchor.clone()).toArray());
+    for (const anchor of object.userData.torchAnchors ?? []) {
+      const forward = new THREE.Vector3(Math.sin(anchor.yaw), 0, Math.cos(anchor.yaw));
+      forward.transformDirection(object.matrixWorld);
+      torchAnchors.push({
+        position: object.localToWorld(anchor.position.clone()),
+        yaw: Math.atan2(forward.x, forward.z)
+      });
+    }
   });
   return {
 
@@ -3424,6 +3441,16 @@ function createExternalAccess(parent, mats) {
   islandGrass.name = 'Vegetação da ilha externa';
   islandGrass.userData.noCollision = false;
   islandGrass.userData.grassSupport = true;
+
+  // Limite transversal na saída da ilha para o mundo externo.
+  // A parede avança sobre a água para impedir que um salto contorne a passagem.
+  const islandExitZ = islandGrass.position.z -
+    islandGrass.geometry.parameters.radiusTop * islandGrass.scale.z;
+  const barrier = box(parent, new THREE.MeshBasicMaterial({ visible: false }),
+    46, 7, .32, 0, 1.5, islandExitZ);
+  barrier.name = 'Limite da ponte para o mundo externo';
+  barrier.castShadow = barrier.receiveShadow = false;
+  barrier.userData.noProjectileHit = true;
 
   createHorizontalSurface(parent, mats.sand, [
     [-2.2, -89.6], [2.2, -89.6], [3.0, -94], [4.8, -99],
