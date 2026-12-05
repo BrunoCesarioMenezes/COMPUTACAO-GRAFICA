@@ -108,17 +108,17 @@ export const DEFAULT_SPAWNS = [
 
 const modelCache = new Map();
 
-function loadModel(type) {
+function loadModel(type, loadingManager) {
   if (modelCache.has(type)) return modelCache.get(type);
 
   const cfg = ENEMY_TYPES[type];
 
-  const promise = new MTLLoader()
+  const promise = new MTLLoader(loadingManager)
     .setPath(ASSET_PATH)
     .loadAsync(cfg.mtl)
     .then(materials => {
       materials.preload();
-      return new OBJLoader()
+      return new OBJLoader(loadingManager)
         .setMaterials(materials)
         .setPath(ASSET_PATH)
         .loadAsync(cfg.obj);
@@ -220,9 +220,15 @@ function healthColor(ratio, target) {
 // ================================================================
 
 class Enemy {
-  constructor(scene, type, path, model) {
+  constructor(scene, type, path, model, key, audio) {
     this.cfg = ENEMY_TYPES[type];
     this.type = type;
+    this.key = key;
+    this.audio = audio;
+    this.attackDelay = .7;
+    this.aimTime = 0;
+    this.origin = new THREE.Vector3();
+    this.target = new THREE.Vector3();
     this.path = path.map(p => new THREE.Vector3(...p));
 
     this.hp = this.cfg.maxHp;
@@ -291,9 +297,11 @@ class Enemy {
     this.hp = Math.max(0, this.hp - amount);
     this.flash = HIT_FLASH_TIME;
     this._updateHealthBar();
+    this.audio.play('enemyHit');
 
     if (this.hp === 0) {
       this.state = 'dying';
+      this.audio.play('enemyDeath');
       this.fade = 0;
 
       this.materials.forEach(m => {
@@ -312,12 +320,14 @@ class Enemy {
   // ------------------------------------------------------------
   // ATUALIZAÇÃO
   // ------------------------------------------------------------
-  update(delta, camera) {
+  update(delta, camera, player, projectiles) {
     if (this.state === 'dead') return null;
 
     this.time += delta;
 
-    if (this.alive) this._patrol(delta);
+    if (this.alive) {
+      if (!this.active || !this._attack(delta, player, projectiles)) this._patrol(delta);
+    }
     this._animate(delta);
 
     // Barra de energia sempre voltada para a câmera
@@ -359,6 +369,37 @@ class Enemy {
     return null;
   }
 
+  _attack(delta, player, projectiles) {
+    this.attackDelay = Math.max(0, this.attackDelay - delta);
+    this.origin.copy(this.root.position);
+    this.origin.y += this.pivot.position.y + this.cfg.height * .65;
+    this.target.copy(player);
+    this.target.y -= .75;
+    if (this.origin.distanceToSquared(this.target) > 24 ** 2 ||
+        !projectiles.hasLineOfSight(this.origin, this.target)) {
+      this.aimTime = 0;
+      return false;
+    }
+    const difference = this._turn(Math.atan2(
+      this.target.x - this.origin.x, this.target.z - this.origin.z
+    ), delta);
+    this.aimTime = difference < .10 ? this.aimTime + delta : 0;
+    if (this.attackDelay === 0 && this.aimTime >= .36) {
+      projectiles.fire(this.type, this.origin, this.target);
+      this.audio.play(this.type);
+      this.attackDelay = this.type === 'dragon' ? 2.8 : 3.3;
+      this.aimTime = 0;
+    }
+    return true;
+  }
+
+  _turn(desiredYaw, delta) {
+    const arc = desiredYaw - this.yaw;
+    const difference = Math.atan2(Math.sin(arc), Math.cos(arc));
+    this.yaw += difference * Math.min(1, TURN_SPEED * delta);
+    return Math.abs(difference);
+  }
+
   // Ida e volta entre os pontos do caminho
   _patrol(delta) {
     const target = this.path[this.targetIndex];
@@ -376,10 +417,7 @@ class Enemy {
     pos.addScaledVector(toTarget.normalize(), step);
 
     // Gira suavemente para a direção do movimento
-    const desiredYaw = Math.atan2(toTarget.x, toTarget.z);
-    let diff = desiredYaw - this.yaw;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    this.yaw += diff * Math.min(1, TURN_SPEED * delta);
+    this._turn(Math.atan2(toTarget.x, toTarget.z), delta);
   }
 
   _animate() {
@@ -414,18 +452,18 @@ class Enemy {
 // ================================================================
 
 export class EnemyManager {
-  constructor(scene, spawns = DEFAULT_SPAWNS) {
+  constructor(scene, { loadingManager, keys, audio, spawns = DEFAULT_SPAWNS }) {
     this.scene = scene;
     this.enemies = [];
     this.onEnemyKilled = null;
     this.isNight = true;
 
-    this.ready = Promise.all(spawns.map(async spawn => {
-      const source = await loadModel(spawn.type);
-      const enemy = new Enemy(scene, spawn.type, spawn.path, cloneModel(source));
+    this.ready = Promise.all(spawns.map(async (spawn, index) => {
+      const source = await loadModel(spawn.type, loadingManager);
+      const enemy = new Enemy(scene, spawn.type, spawn.path, cloneModel(source), keys[index], audio);
       enemy.setActive(this.isNight);
       this.enemies.push(enemy);
-    })).catch(err => console.error('Erro ao carregar inimigos:', err));
+    }));
   }
 
   // Inimigos só aparecem à noite
@@ -442,7 +480,7 @@ export class EnemyManager {
       enemy = o.userData.enemy || null;
     }
 
-    if (!enemy || enemy.state === 'dead') return false;
+    if (!enemy?.active || !enemy.alive) return false;
 
     enemy.takeDamage(1);
     return true;
@@ -452,9 +490,9 @@ export class EnemyManager {
     return this.enemies.filter(e => e.alive).length;
   }
 
-  update(delta, camera) {
+  update(delta, camera, player, projectiles) {
     for (const enemy of this.enemies) {
-      const drop = enemy.update(delta, camera);
+      const drop = enemy.update(delta, camera, player, projectiles);
 
       if (drop) {
         showMessage(`${enemy.cfg.name} eliminado! Uma chave caiu.`);

@@ -13,6 +13,7 @@ const FLOOR_TOLERANCE = 0.08;
 const SUPPORT_MARGIN = 0.08;
 
 let meshes = [];
+let staticBoxes = new WeakMap();
 let currentRoot = null;
 let verticalVelocity = 0;
 let grounded = false;
@@ -67,13 +68,17 @@ function updateMeshes(root) {
     if (root === currentRoot) return;
     currentRoot = root;
     meshes = [];
+    staticBoxes = new WeakMap();
+    root.updateMatrixWorld(true);
     root.traverse(obj => {
-        if (obj.isMesh && obj.visible && obj.userData.noCollision !== true) meshes.push(obj);
+        if (!obj.isMesh || !obj.visible || obj.userData.noCollision === true) return;
+        meshes.push(obj);
+        if (!obj.userData.movingCollision) staticBoxes.set(obj, new THREE.Box3().setFromObject(obj));
     });
 }
 
 function getBox(obj) {
-    return new THREE.Box3().setFromObject(obj);
+    return staticBoxes.get(obj) ?? new THREE.Box3().setFromObject(obj);
 }
 
 function isOverBox(position, box, margin = 0) {
@@ -363,7 +368,6 @@ export function resolveCollisions(camera, oldPosition, castleRoot, delta) {
     if (!castleRoot) return;
 
     updateMeshes(castleRoot);
-    castleRoot.updateMatrixWorld(true);
 
     delta = Math.min(delta, 0.05);
 

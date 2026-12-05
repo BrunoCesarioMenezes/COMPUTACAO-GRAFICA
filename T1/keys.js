@@ -1,35 +1,18 @@
 import * as THREE from 'three';
 import { showMessage } from './hud.js';
 
-// ================================================================
-// CHAVES DO PORTAL
-//
-// - Cada chave é uma esfera com MeshPhongMaterial e emissive.
-// - Chaves soltas pelos inimigos ficam flutuando e são coletadas
-//   quando o jogador chega suficientemente perto.
-// - O HUD mostra quantas chaves o jogador carrega e quantas já
-//   foram colocadas nos pedestais.
-// - Tecla 'K': atribui todas as chaves ao jogador. Pressionando
-//   'K' novamente, volta à quantidade que ele possuía antes.
-//
-// Integração:
-//   keySystem.dropKey(position)   -> inimigo eliminado
-//   keySystem.takeKey()           -> portal consome uma chave
-//   keySystem.update(dt, player)  -> a cada frame
-// ================================================================
-
-export const TOTAL_KEYS = 4;
+export const KEYS = [
+  { id: 'amber', name: 'Âmbar', color: '#ffbc48', mark: '◆' },
+  { id: 'azure', name: 'Azul', color: '#61c9ff', mark: '△' },
+  { id: 'jade', name: 'Jade', color: '#68e99c', mark: '✦' },
+  { id: 'violet', name: 'Violeta', color: '#dc91ff', mark: '✚' }
+];
+export const TOTAL_KEYS = KEYS.length;
 
 const KEY_RADIUS = 0.28;
 const PICKUP_DISTANCE = 1.9;   // distância horizontal p/ coletar
 const PICKUP_HEIGHT = 3.0;     // diferença vertical máxima
 const PICKUP_ANIM_TIME = 0.3;
-
-export const KEY_COLORS = {
-  color: 'rgb(255, 214, 90)',
-  emissive: 'rgb(255, 170, 20)',
-  light: 'rgb(255, 190, 80)'
-};
 
 // Textura radial usada no halo de brilho das chaves
 let glowTexture = null;
@@ -43,9 +26,9 @@ function getGlowTexture() {
 
   const ctx = canvas.getContext('2d');
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0.0, 'rgba(255, 230, 150, 1)');
-  g.addColorStop(0.25, 'rgba(255, 190, 60, 0.6)');
-  g.addColorStop(1.0, 'rgba(255, 150, 0, 0)');
+  g.addColorStop(0.0, 'rgba(255, 255, 255, 1)');
+  g.addColorStop(0.25, 'rgba(255, 255, 255, 0.6)');
+  g.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
 
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
@@ -61,15 +44,15 @@ function getGlowTexture() {
 // Também usado pelo portal ao posicionar a chave no pedestal.
 // ================================================================
 
-export function createKeyOrb() {
+export function createKeyOrb(key) {
   const orb = new THREE.Group();
   orb.name = 'Chave';
 
   const sphere = new THREE.Mesh(
     new THREE.SphereGeometry(KEY_RADIUS, 32, 24),
     new THREE.MeshPhongMaterial({
-      color: KEY_COLORS.color,
-      emissive: KEY_COLORS.emissive,
+      color: key.color,
+      emissive: key.color,
       emissiveIntensity: 1.1,
       specular: 'rgb(255, 255, 255)',
       shininess: 90
@@ -80,6 +63,7 @@ export function createKeyOrb() {
 
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
     map: getGlowTexture(),
+    color: key.color,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     transparent: true
@@ -101,64 +85,52 @@ export function createKeyOrb() {
 // ================================================================
 
 export class KeySystem {
-  constructor(scene) {
+  constructor(scene, audio) {
     this.scene = scene;
+    this.audio = audio;
 
     this.groundKeys = [];   // chaves soltas no cenário
     this.collecting = [];   // chaves em animação de coleta
 
-    this.realCarried = 0;   // chaves de fato coletadas
-    this.placed = 0;        // chaves já colocadas nos pedestais
+    this.carried = new Set();
+    this.placed = new Set();
     this.cheatActive = false;
 
     this.time = 0;
 
     this._buildHud();
     this._updateHud();
-
-    window.addEventListener('keydown', event => {
-      if (event.code === 'KeyK' && !event.repeat) this.toggleAllKeys();
-    });
-  }
-
-  // Quantidade de chaves que o jogador tem em mãos
-  get carried() {
-    if (this.cheatActive) return TOTAL_KEYS - this.placed;
-    return Math.min(this.realCarried, TOTAL_KEYS - this.placed);
   }
 
   // ------------------------------------------------------------
   // CHAVES NO CENÁRIO
   // ------------------------------------------------------------
-  dropKey(position) {
-    const orb = createKeyOrb();
+  dropKey(position, key) {
+    if (this.placed.has(key.id)) return;
+    const orb = createKeyOrb(key);
     orb.position.copy(position);
     this.scene.add(orb);
 
-    this.groundKeys.push({ orb, baseY: position.y, phase: Math.random() * Math.PI * 2 });
+    this.groundKeys.push({ key, orb, baseY: position.y, phase: Math.random() * Math.PI * 2 });
   }
 
-  // Consome uma chave (usado pelo portal). Retorna true se havia chave.
-  takeKey() {
-    if (this.carried <= 0) return false;
+  hasKey(id) {
+    return !this.placed.has(id) && (this.cheatActive || this.carried.has(id));
+  }
 
-    if (!this.cheatActive) this.realCarried--;
-    this.placed++;
-
+  takeKey(id) {
+    if (!this.hasKey(id)) return false;
+    this.carried.delete(id);
+    this.placed.add(id);
+    const ground = this.groundKeys.findIndex(entry => entry.key.id === id);
+    if (ground !== -1) this.groundKeys.splice(ground, 1)[0].orb.removeFromParent();
     this._updateHud();
     return true;
   }
 
   toggleAllKeys() {
     this.cheatActive = !this.cheatActive;
-
-    if (this.cheatActive) {
-      showMessage('Todas as chaves atribuídas (K)');
-    } else {
-      this.realCarried = Math.min(this.realCarried, TOTAL_KEYS - this.placed);
-      showMessage('Chaves restauradas (K)');
-    }
-
+    showMessage(this.cheatActive ? 'Todas as chaves atribuídas (K)' : 'Inventário restaurado (K)');
     this._updateHud();
   }
 
@@ -182,9 +154,10 @@ export class KeySystem {
         this.groundKeys.splice(i, 1);
         this.collecting.push({ orb: key.orb, t: 0, start: key.orb.position.clone() });
 
-        this.realCarried++;
+        this.carried.add(key.key.id);
         this._updateHud();
-        showMessage('Chave coletada!');
+        this.audio.play('collect');
+        showMessage(`Chave coletada: ${key.key.name}`);
       }
     }
 
@@ -255,25 +228,21 @@ export class KeySystem {
   }
 
   _updateHud() {
-    const carried = this.carried;
-
     this.icons.forEach((icon, i) => {
-      const filled = i < carried;
-
-      Object.assign(icon.style, filled
-        ? {
-          background: 'radial-gradient(circle at 35% 35%, #fff6c8, #ffc83a 45%, #c77a00)',
-          border: '1px solid #ffd76a',
-          boxShadow: '0 0 8px 2px rgba(255, 190, 60, 0.75)'
-        }
-        : {
-          background: 'rgba(255,255,255,0.06)',
-          border: '1px dashed rgba(255,255,255,0.35)',
-          boxShadow: 'none'
-        });
+      const { id, name, color, mark } = KEYS[i];
+      const placed = this.placed.has(id);
+      const carried = this.hasKey(id);
+      icon.title = `${name} · ${placed ? 'no pedestal' : carried ? 'no inventário' : 'a encontrar'}`;
+      icon.setAttribute('aria-label', icon.title);
+      icon.textContent = placed ? '✓' : mark;
+      Object.assign(icon.style, {
+        display: 'grid', placeItems: 'center', color: carried ? '#141414' : color,
+        background: carried ? color : 'transparent',
+        border: `1px ${carried || placed ? 'solid' : 'dashed'} ${color}`,
+        opacity: carried || placed ? '1' : '0.65'
+      });
     });
-
     this.statusLine.textContent =
-      `Pedestais: ${this.placed}/${TOTAL_KEYS}` + (this.cheatActive ? '  ·  modo K' : '');
+      `Pedestais: ${this.placed.size}/${TOTAL_KEYS}` + (this.cheatActive ? '  ·  modo K' : '');
   }
 }

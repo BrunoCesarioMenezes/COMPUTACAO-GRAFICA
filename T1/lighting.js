@@ -51,7 +51,7 @@ const PRESETS = {
     // para não alongar demais as sombras.
     main: {
       color: 'rgb(160, 185, 255)',
-      intensity: 1.1,
+      intensity: 1.35,
       direction: new THREE.Vector3(-0.5, 1.0, -0.35)
     },
     fill: {
@@ -59,7 +59,7 @@ const PRESETS = {
       intensity: 0.3
     },
     hemi: {
-      sky: 'rgb(80, 100, 170)',
+      sky: 'rgb(105, 124, 181)',
       ground: 'rgb(25, 25, 40)',
       intensity: 0.8
     }
@@ -80,9 +80,6 @@ export class LightingSystem {
     this._buildClockLabel();
     this.apply();
 
-    window.addEventListener('keydown', event => {
-      if (event.code === 'KeyH' && !event.repeat) this.toggle();
-    });
   }
 
   // ------------------------------------------------------------

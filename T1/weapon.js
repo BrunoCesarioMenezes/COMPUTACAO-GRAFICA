@@ -186,7 +186,7 @@ export function createBolt() {
 // ================================================================
 
 export class WeaponSystem {
-  constructor(camera, scene) {
+  constructor(camera, scene, materials) {
     this.camera = camera;
     this.scene = scene;
 
@@ -201,7 +201,14 @@ export class WeaponSystem {
 
     this.raycaster = new THREE.Raycaster();
 
+    for (const key of ['wood', 'woodDark', 'woodLight', 'iron', 'steel', 'brass']) {
+      MATS[key].map = key.startsWith('wood') ? materials.wood.map : materials.iron.map;
+    }
+    this.isShieldActive = false;
+    this.shieldBlend = 0;
+    this.equipmentVisible = true;
     this._buildCrossbow();
+    this._buildShield();
   }
 
   // ------------------------------------------------------------
@@ -301,11 +308,45 @@ export class WeaponSystem {
     setBetween(this.stringRight, this.nockPoint, BOW_TIP_RIGHT);
   }
 
+  _buildShield() {
+    const shape = new THREE.Shape();
+    shape.moveTo(-.28, .39);
+    shape.quadraticCurveTo(0, .48, .28, .39);
+    shape.lineTo(.26, -.04);
+    shape.quadraticCurveTo(.23, -.24, 0, -.39);
+    shape.quadraticCurveTo(-.23, -.24, -.26, -.04);
+    shape.closePath();
+    this.shield = new THREE.Group();
+    this.shield.name = 'Escudo';
+    const face = new THREE.ExtrudeGeometry(shape, { depth: .04, bevelEnabled: false, curveSegments: 12 });
+    const uv = face.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / .56 + .5, uv.getY(i) / .82 + .47);
+    part(face, MATS.wood, this.shield);
+    const contour = shape.getPoints(12);
+    const edge = new THREE.CatmullRomCurve3(contour.slice(0, -1).map(p => new THREE.Vector3(p.x, p.y, .047)), true);
+    part(new THREE.TubeGeometry(edge, 66, .017, 6, true), MATS.iron, this.shield);
+    for (const y of [-.11, .19]) {
+      part(new THREE.BoxGeometry(.37, .048, .035), MATS.iron, this.shield, 0, y, .066);
+      for (const x of [-.16, .16]) {
+        part(new THREE.SphereGeometry(.025, 8, 6), MATS.brass, this.shield, x, y, .085);
+      }
+    }
+    const grip = part(new THREE.TorusGeometry(.095, .017, 7, 18), MATS.woodDark, this.shield, 0, .025, .078);
+    grip.rotation.y = Math.PI / 2;
+    this.shield.traverse(object => { object.userData.noProjectileHit = true; });
+    this.camera.add(this.shield);
+    this.shield.visible = false;
+  }
+
+  setShieldActive(active) {
+    this.isShieldActive = active;
+  }
+
   // ------------------------------------------------------------
   // DISPARO
   // ------------------------------------------------------------
   shoot() {
-    if (this.cooldown > 0 || !this.weapon.visible) return false;
+    if (this.cooldown > 0 || !this.equipmentVisible || this.isShieldActive || this.shieldBlend > .2) return false;
 
     this.cooldown = FIRE_COOLDOWN;
     this.timeSinceShot = 0;
@@ -415,6 +456,13 @@ export class WeaponSystem {
   update(delta) {
     this._updateReload(delta);
     this._updateRecoil(delta);
+    this.shieldBlend = THREE.MathUtils.clamp(this.shieldBlend + (this.isShieldActive ? 1 : -1) * delta * 4.3, 0, 1);
+    const blend = THREE.MathUtils.smoothstep(this.shieldBlend, 0, 1);
+    this.weapon.position.y -= blend * .58;
+    this.weapon.rotation.x += blend * .47;
+    this.shield.position.set(-.25 + blend * .13, -.92 + blend * .69, -.79);
+    this.shield.rotation.set(.36 - blend * .51, .17 - blend * .36, -.20 + blend * .30);
+    this.updateVisibility();
     this._updateFlying(delta);
     this._updateStuck(delta);
   }
@@ -511,6 +559,12 @@ export class WeaponSystem {
   // VISIBILIDADE (útil ao trocar de modo de câmera)
   // ------------------------------------------------------------
   setVisible(v) {
-    this.weapon.visible = v;
+    this.equipmentVisible = v;
+    this.updateVisibility();
+  }
+
+  updateVisibility() {
+    this.weapon.visible = this.equipmentVisible && this.shieldBlend < .99;
+    this.shield.visible = this.equipmentVisible && this.shieldBlend > .01;
   }
 }

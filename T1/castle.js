@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { setDefaultMaterial } from '../libs/util/util.js';
+import { applySurfaceUVs } from './materials.js';
 import { CSG } from '../libs/other/CSGMesh.js';
 
 // ================================================================
@@ -31,43 +31,6 @@ import { CSG } from '../libs/other/CSGMesh.js';
 // ================================================================
 // CORES
 // ================================================================
-
-const COLORS = {
-
-  stone:
-    'rgb(132, 126, 112)',
-
-  stoneLight:
-    'rgb(154, 147, 128)',
-
-  stoneDark:
-    'rgb(102, 97, 86)',
-
-  opening:
-    'rgb(45, 43, 39)',
-
-  wood:
-    'rgb(88, 54, 31)',
-
-  woodDark:
-    'rgb(48, 30, 18)',
-
-  iron:
-    'rgb(42, 42, 39)',
-
-  grass:
-    'rgb(72, 103, 61)',
-
-  grassDark:
-    'rgb(49, 82, 46)',
-
-  sand:
-    'rgb(177, 151, 101)',
-
-  water:
-    'rgb(48, 102, 128)'
-};
-
 
 // ================================================================
 // FUNÇÕES BÁSICAS
@@ -161,72 +124,6 @@ function cylinder(
     y,
     z
   );
-}
-
-
-// ================================================================
-// MATERIAIS
-// ================================================================
-
-function createMaterials() {
-
-  return {
-
-    stone:
-      setDefaultMaterial(
-        COLORS.stone
-      ),
-
-    stoneLight:
-      setDefaultMaterial(
-        COLORS.stoneLight
-      ),
-
-    stoneDark:
-      setDefaultMaterial(
-        COLORS.stoneDark
-      ),
-
-    opening:
-      setDefaultMaterial(
-        COLORS.opening
-      ),
-
-    wood:
-      setDefaultMaterial(
-        COLORS.wood
-      ),
-
-    woodDark:
-      setDefaultMaterial(
-        COLORS.woodDark
-      ),
-
-    iron:
-      setDefaultMaterial(
-        COLORS.iron
-      ),
-
-    grass:
-      setDefaultMaterial(
-        COLORS.grass
-      ),
-
-    grassDark:
-      setDefaultMaterial(
-        COLORS.grassDark
-      ),
-
-    sand:
-      setDefaultMaterial(
-        COLORS.sand
-      ),
-
-    water:
-      setDefaultMaterial(
-        COLORS.water
-      )
-  };
 }
 
 
@@ -550,6 +447,7 @@ function createCornerTower(
   group.name =
     name;
 
+  group.userData.torchAnchor = new THREE.Vector3(x - Math.sign(x) * 1.5, 14.85, z - Math.sign(z) * 2.1);
   parent.add(group);
 
 
@@ -609,6 +507,7 @@ function createCornerTower(
     mats.stone,
     `${name} - corpo com acessos e seteiras CSG`
   );
+  towerBody.userData.textureCylinder = { x, z, radius };
   towerBody.userData.collisionOpenings = [
     {
       minX: Math.min(x, x + inwardX * passageLength) - 0.15,
@@ -751,6 +650,11 @@ function createRectTower(
   group.rotation.y =
     rotationY;
 
+  if (walkthroughAxis) {
+    group.userData.torchAnchor = walkthroughAxis === 'x'
+      ? new THREE.Vector3(0, 14.9, -2.15)
+      : new THREE.Vector3(-2.15, 14.9, 0);
+  }
   parent.add(group);
 
 
@@ -1489,6 +1393,8 @@ function createDoor(
   );
 
 
+  panel.traverse(object => { object.userData.movingCollision = true; });
+
   return {
 
     name,
@@ -1897,6 +1803,8 @@ function createInternalBuilding(
   group.name =
     name;
 
+
+  group.userData.torchAnchor = new THREE.Vector3(x - width / 2 + 1.25, 2.05, z);
 
   parent.add(
     group
@@ -2359,7 +2267,8 @@ function createCourtyard(
 // ================================================================
 
 export function createCastle(
-  scene
+  scene,
+  mats
 ) {
 
   const root =
@@ -2373,10 +2282,6 @@ export function createCastle(
   scene.add(
     root
   );
-
-
-  const mats =
-    createMaterials();
 
 
   const doors =
@@ -3061,9 +2966,16 @@ export function createCastle(
   // RETORNO
   // ==============================================================
 
+  applySurfaceUVs(root);
+  const torchAnchors = [];
+  root.traverse(object => {
+    const anchor = object.userData.torchAnchor;
+    if (anchor) torchAnchors.push(object.localToWorld(anchor.clone()).toArray());
+  });
   return {
 
     root,
+    torchAnchors,
 
     doors,
 
@@ -3450,18 +3362,6 @@ function createCourtyardGround(parent, mats) {
 
 
 function createExternalAccess(parent, mats) {
-  const water = mesh(
-    new THREE.PlaneGeometry(360, 360),
-    mats.water,
-    parent,
-    0,
-    -1,
-    0
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.name = 'Plano-base de água';
-  water.userData.noCollision = true;
-
   // O piso segue a projecao interna do castelo, inclusive o recuo em L.
   // Assim nenhuma faixa de grama ultrapassa as muralhas sobre a agua.
   createCourtyardGround(parent, mats);

@@ -3,28 +3,46 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>T2 - Castelo de Bodiam</title>
-  <link rel="shortcut icon" href="../favicon.ico">
-  <link rel="stylesheet" href="../html/resources/default.css">
+  <title>T3 · Castelo de Bodiam</title>
+  <link rel="icon" href="../favicon.ico">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="webgl-output"></div>
 
-  <!-- <div class="info">
-    <h1>Castelo de Bodiam</h1>
-    <p>Modelagem do ambiente — T1 Computação Gráfica</p>
-    <p><b>Mouse:</b> orbitar · <b>Scroll:</b> zoom · <b>Botão direito:</b> deslocar</p>
-    <p><b>Portas:</b> aproximam-se da câmera e abrem automaticamente; clique também alterna a abertura.</p>
-  </div> -->
+  <section id="game-screen" aria-labelledby="screen-title">
+    <div class="screen-panel">
+      <h1 id="screen-title">Castelo de Bodiam</h1>
+      <p id="screen-status" role="status">Preparando o castelo…</p>
+      <progress id="load-progress" aria-label="Carregamento" max="1" value="0"></progress>
+      <button id="screen-action" type="button" disabled>START</button>
+    </div>
+  </section>
 
-  <script async src="https://unpkg.com/es-module-shims@1.3.6/dist/es-module-shims.js"></script>
+  <section id="health" aria-label="Vida do jogador" hidden>
+    <label for="health-bar">Vida <span id="health-status"></span></label>
+    <progress id="health-bar" max="100" value="100"></progress>
+  </section>
+
+  <details id="controls" hidden>
+    <summary>Controles</summary>
+    <dl>
+      <dt>W A S D / setas</dt><dd>Movimentar</dd>
+      <dt>Shift</dt><dd>Correr</dd>
+      <dt>Espaço</dt><dd>Pular</dd>
+      <dt>Mouse</dt><dd>Olhar</dd>
+      <dt>Clique esquerdo</dt><dd>Atirar / abrir portas no modo orbital</dd>
+      <dt>Segurar botão direito</dt><dd>Erguer escudo</dd>
+      <dt>C</dt><dd>Trocar câmera</dd>
+      <dt>H</dt><dd>Dia / noite</dd>
+      <dt>Q</dt><dd>Ligar / desligar música</dd>
+      <dt>G</dt><dd>Invencibilidade</dd>
+      <dt>K</dt><dd>Todas as chaves</dd>
+    </dl>
+  </details>
+
   <script type="importmap">
-  {
-    "imports": {
-      "three": "../build/three.module.js"
-    }
-  }
+    { "imports": { "three": "../build/three.module.js" } }
   </script>
   <script type="module" src="basicScene.js"></script>
 </body>

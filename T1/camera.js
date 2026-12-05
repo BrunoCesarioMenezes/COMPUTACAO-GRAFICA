@@ -2,12 +2,61 @@ import * as THREE from 'three';
 import { PointerLockControls } from '../build/jsm/controls/PointerLockControls.js';
 import { OrbitControls } from '../build/jsm/controls/OrbitControls.js';
 import { resolveCollisions, jump } from './collision.js';
+import { showMessage } from './hud.js';
 
-// No topo do arquivo, após os imports, adicione:
-let onShootCallback = null;
+let onShootCallback, onShieldCallback;
+let controlsEnabled = false;
+let canvas;
+let dragToLook = false;
+let dragging = false;
+let dragDistance = 0;
+const dragRotation = new THREE.Euler(0, 0, 0, 'YXZ');
 
-export function setShootHandler(fn) {
-    onShootCallback = fn;
+export function setCombatHandlers(shoot, shield) {
+    onShootCallback = shoot;
+    onShieldCallback = shield;
+}
+
+export function setControlsEnabled(enabled) {
+    controlsEnabled = enabled;
+    orbitControls.enabled = enabled && isOrbitMode;
+    if (!enabled) {
+        resetMovement();
+        if (isPointerLocked()) pointerControls.unlock();
+    }
+    updateCrosshair();
+}
+
+export function lockPlayer() {
+    if (!controlsEnabled || isOrbitMode || dragToLook || isPointerLocked()) return;
+    try {
+        canvas.requestPointerLock()?.catch(enableDragToLook);
+    } catch {
+        enableDragToLook();
+    }
+}
+
+export function getPlayerPosition() {
+    return isOrbitMode ? savedPosition : camera.position;
+}
+
+function isPointerLocked() {
+    return canvas.ownerDocument.pointerLockElement === canvas;
+}
+
+function isFirstPersonActive() {
+    return controlsEnabled && !isOrbitMode && (isPointerLocked() || dragToLook);
+}
+
+function enableDragToLook() {
+    if (dragToLook || !controlsEnabled || isOrbitMode) return;
+    dragToLook = true;
+    updateCrosshair();
+    showMessage('Arraste com o botão esquerdo para olhar. Clique para atirar.', 4);
+}
+
+function updateCrosshair() {
+    crosshairElement.hidden = !isFirstPersonActive();
 }
 
 export let camera;
@@ -34,9 +83,12 @@ const heldShiftKeys = new Set();
 function resetMovement() {
     Object.keys(moveState).forEach(key => { moveState[key] = false; });
     heldShiftKeys.clear();
+    dragging = false;
+    onShieldCallback?.(false);
 }
 
-export function setupCamera(renderer, scene) {
+export function setupCamera(renderer) {
+    canvas = renderer.domElement;
     camera = new THREE.PerspectiveCamera(
         75,
         window.innerWidth / window.innerHeight,
@@ -52,21 +104,35 @@ export function setupCamera(renderer, scene) {
     camera.lookAt(0, 2.5, -42); // Olhando para o pórtico principal
 
     
-    // Ativa PointerLock ao clicar no canvas
-    renderer.domElement.addEventListener('click', () => {
-        if (!isOrbitMode && !pointerControls.isLocked) {
-            pointerControls.lock();
-        }
-    });
-
+    renderer.domElement.addEventListener('click', lockPlayer);
     createCrosshair();
+    updateCrosshair();
 
-    // Eventos de teclado e mouse
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', event => {
+        if (event.button === 2) onShieldCallback?.(false);
+        if (event.button === 0 && dragging) {
+            if (dragDistance < 4 && isFirstPersonActive()) onShootCallback?.();
+            dragging = false;
+        }
+    });
+    window.addEventListener('mousemove', event => {
+        if (!dragging || !isFirstPersonActive()) return;
+        dragDistance += Math.abs(event.movementX) + Math.abs(event.movementY);
+        dragRotation.setFromQuaternion(camera.quaternion);
+        dragRotation.y -= event.movementX * .002;
+        dragRotation.x = THREE.MathUtils.clamp(dragRotation.x - event.movementY * .002, -1.56, 1.56);
+        camera.quaternion.setFromEuler(dragRotation);
+    });
+    canvas.ownerDocument.addEventListener('pointerlockerror', enableDragToLook);
     window.addEventListener('blur', resetMovement);
-    pointerControls.addEventListener('unlock', resetMovement);
+    pointerControls.addEventListener('lock', updateCrosshair);
+    pointerControls.addEventListener('unlock', () => {
+        resetMovement();
+        updateCrosshair();
+    });
 
     return camera;
 }
@@ -114,6 +180,7 @@ function createCrosshair() {
 }
 
 function onKeyDown(event) {
+    if (!controlsEnabled) return;
     switch (event.code) {
         // Movimentação por WASD e Setas Direcionais
         case 'KeyW':
@@ -138,7 +205,7 @@ function onKeyDown(event) {
             heldShiftKeys.add(event.code);
             break;
         case 'Space':
-            if (!isOrbitMode && pointerControls.isLocked) {
+            if (isFirstPersonActive()) {
                 event.preventDefault();
                 if (!event.repeat) jump();
             }
@@ -146,7 +213,7 @@ function onKeyDown(event) {
 
         // Alternar modo de câmera via tecla 'c'
         case 'KeyC':
-            toggleCameraMode();
+            if (!event.repeat) toggleCameraMode();
             break;
     }
 }
@@ -177,20 +244,21 @@ function onKeyUp(event) {
 }
 
 function onMouseDown(event) {
-    // Disparo: qualquer botão do mouse
-    if (!isOrbitMode && pointerControls.isLocked) {
-        shootProjectile();
+    if (!isFirstPersonActive()) return;
+    if (dragToLook && event.target !== canvas) return;
+    if (event.button === 0) {
+        if (isPointerLocked()) onShootCallback?.();
+        else {
+            dragging = true;
+            dragDistance = 0;
+        }
     }
-}
-
-function shootProjectile() {
-    if (typeof onShootCallback === 'function') {
-        onShootCallback();
-    }
+    if (event.button === 2) onShieldCallback?.(true);
 }
 
 function toggleCameraMode() {
     isOrbitMode = !isOrbitMode;
+    resetMovement();
 
     if (isOrbitMode) {
         // 1. Salva rigorosamente a posição e orientação atuais da 1ª pessoa
@@ -198,7 +266,7 @@ function toggleCameraMode() {
         savedQuaternion.copy(camera.quaternion);
 
         // 2. Desativa os controles de 1ª pessoa
-        pointerControls.unlock();
+        if (isPointerLocked()) pointerControls.unlock();
         pointerControls.enabled = false;
 
         // 3. Posiciona a câmera elevada no ar para inspeção externa do castelo
@@ -210,7 +278,7 @@ function toggleCameraMode() {
         orbitControls.update();
 
         // Oculta a mira
-        if (crosshairElement) crosshairElement.style.display = 'none';
+        updateCrosshair();
     } else {
         // 1. Desativa o OrbitControls
         orbitControls.enabled = false;
@@ -221,10 +289,10 @@ function toggleCameraMode() {
 
         // 3. Reativa os controles de 1ª pessoa e o trava-ponteiro
         pointerControls.enabled = true;
-        pointerControls.lock();
+        lockPlayer();
 
         // Exibe a mira novamente
-        if (crosshairElement) crosshairElement.style.display = 'block';
+        updateCrosshair();
     }
 }
 
@@ -233,7 +301,9 @@ export function getIsOrbitMode() {
 }
 
 export function updateCamera(delta, castleRoot = null) {
-    if (!isOrbitMode && pointerControls.isLocked) {
+    if (isFirstPersonActive()) {
+
+        camera.updateMatrix();
 
         // Passos curtos mantêm as colisões estáveis também durante a corrida.
         const frameDelta = Math.min(delta, 0.05);

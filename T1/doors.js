@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 const doorWorldPosition = new THREE.Vector3();
 // Atualiza a animação das portas
-export function updateDoors(doors, camera, isOrbitMode) {
+export function updateDoors(doors, camera, isOrbitMode, delta, onOpen) {
+    const opened = new Set();
     for (const door of doors) {
+        const previous = door.target;
         if (isOrbitMode) {
             door.target = door.manualOpen ? 1 : 0;
         } else {
@@ -11,7 +13,12 @@ export function updateDoors(doors, camera, isOrbitMode) {
             door.target = distance <= door.triggerDistance ? 1 : 0;
         }
 
-        door.progress = THREE.MathUtils.lerp(door.progress, door.target, 0.05);
+        const id = door.groupId || door;
+        if (door.target === 1 && previous !== 1 && !opened.has(id)) {
+            opened.add(id);
+            onOpen?.();
+        }
+        door.progress = THREE.MathUtils.damp(door.progress, door.target, 3.1, delta);
         door.pivot.rotation.y = THREE.MathUtils.lerp(
             door.closedAngle,
             door.openAngle,

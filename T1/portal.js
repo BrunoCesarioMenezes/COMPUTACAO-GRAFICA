@@ -1,27 +1,35 @@
 import * as THREE from 'three';
-import { createKeyOrb, KEY_COLORS, TOTAL_KEYS } from './keys.js';
+import { createKeyOrb, KEYS, TOTAL_KEYS } from './keys.js';
 import { showMessage } from './hud.js';
+import { applySurfaceUVs } from './materials.js';
 
-// ================================================================
-// PEDESTAIS E ESCOTILHA DO PORTAL
-//
-// - Plataforma circular de pedra no pátio interno.
-// - Escotilha circular no centro, formada por duas folhas
-//   semicirculares de madeira reforçadas com ferro.
-// - 4 pedestais ao redor da escotilha.
-// - Ao se aproximar de um pedestal vazio carregando uma chave,
-//   a chave é posicionada sobre ele e acende uma luz pontual.
-// - Com as 4 chaves posicionadas, a escotilha se abre revelando
-//   o portal luminoso.
-//
-// Integração:
-//   const portal = new Portal(scene, keySystem, { parent: castle.root });
-//   portal.update(dt, camera.position);
-//   portal.onOpen = () => { ... }   // opcional
-//
-// Os pedestais e a plataforma são adicionados ao "parent" para
-// participarem das colisões do jogador.
-// ================================================================
+// A plataforma e os pedestais ficam na raiz de colisão do castelo.
+function createPlaque(key) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const background = ctx.createLinearGradient(0, 0, 128, 256);
+  background.addColorStop(0, key.color);
+  background.addColorStop(.22, '#202622');
+  background.addColorStop(.78, '#141919');
+  background.addColorStop(1, key.color);
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = key.color;
+  ctx.strokeRect(9, 9, 110, 238);
+  ctx.fillStyle = key.color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '76px serif';
+  ctx.fillText(key.mark, 64, 122);
+  ctx.font = 'bold 21px serif';
+  ctx.fillText(key.name.toUpperCase(), 64, 195);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshPhongMaterial({ map, emissive: key.color, emissiveMap: map, emissiveIntensity: .3 });
+}
 
 const DEFAULT_POSITION = new THREE.Vector3(0, 0, -13);
 
@@ -41,11 +49,6 @@ const PEDESTAL_LIGHT_INTENSITY = 6;
 const PORTAL_LIGHT_INTENSITY = 30;
 
 const COLORS = {
-  stone: 'rgb(150, 143, 126)',
-  stoneDark: 'rgb(98, 93, 82)',
-  stoneTrim: 'rgb(176, 168, 148)',
-  wood: 'rgb(84, 52, 30)',
-  iron: 'rgb(48, 48, 46)',
   pit: 'rgb(12, 10, 16)',
   portal: 'rgb(140, 90, 255)',
   portalLight: 'rgb(150, 110, 255)'
@@ -98,10 +101,9 @@ function createSwirlTexture() {
 
 
 export class Portal {
-  constructor(scene, keySystem, { parent = scene, position = DEFAULT_POSITION } = {}) {
-    this.scene = scene;
+  constructor(scene, keySystem, { parent = scene, position = DEFAULT_POSITION, materials, audio } = {}) {
     this.keySystem = keySystem;
-    this.onOpen = null;
+    this.audio = audio;
 
     this.root = new THREE.Group();
     this.root.name = 'Portal';
@@ -109,16 +111,12 @@ export class Portal {
     parent.add(this.root);
 
     this.mats = {
-      stone: new THREE.MeshLambertMaterial({ color: COLORS.stone }),
-      stoneDark: new THREE.MeshLambertMaterial({ color: COLORS.stoneDark }),
-      stoneTrim: new THREE.MeshLambertMaterial({ color: COLORS.stoneTrim }),
-      wood: new THREE.MeshLambertMaterial({ color: COLORS.wood }),
-      iron: new THREE.MeshLambertMaterial({ color: COLORS.iron }),
+      ...materials, stoneTrim: materials.stoneLight,
       pit: new THREE.MeshLambertMaterial({ color: COLORS.pit })
     };
 
     this.pedestals = [];
-    this.state = 'closed';   // closed -> opening -> open
+    this.state = 'closed';
     this.timer = 0;
     this.time = 0;
 
@@ -126,6 +124,7 @@ export class Portal {
     this._buildHatch();
     this._buildPortalGlow();
     this._buildPedestals();
+    applySurfaceUVs(this.root);
   }
 
   // ------------------------------------------------------------
@@ -200,7 +199,7 @@ export class Portal {
       this.mats.pit, this.root, 0, DAIS_HEIGHT + 0.005, 0
     );
     pit.rotation.x = -Math.PI / 2;
-    pit.userData.noCollision = true;
+    pit.userData.noCollision = pit.userData.noProjectileHit = true;
 
     // Vórtice luminoso (Lambert com emissive)
     this.swirlMat = new THREE.MeshLambertMaterial({
@@ -216,7 +215,7 @@ export class Portal {
     );
     this.swirl.rotation.x = -Math.PI / 2;
     this.swirl.castShadow = false;
-    this.swirl.userData.noCollision = true;
+    this.swirl.userData.noCollision = this.swirl.userData.noProjectileHit = true;
 
     // Coluna de luz que sobe do portal
     this.beamMat = new THREE.MeshLambertMaterial({
@@ -249,6 +248,7 @@ export class Portal {
   // ------------------------------------------------------------
   _buildPedestals() {
     for (let i = 0; i < TOTAL_KEYS; i++) {
+      const key = KEYS[i];
       const angle = Math.PI / 4 + i * (Math.PI / 2);
 
       const group = new THREE.Group();
@@ -272,6 +272,15 @@ export class Portal {
         this.mats.stone, group, 0, 0.38 + shaftHeight / 2, 0
       );
 
+      const plaque = createPlaque(key);
+      for (const angle of [Math.PI / 8, Math.PI + Math.PI / 8]) {
+        const panel = part(new THREE.PlaneGeometry(.19, .69), plaque, group,
+          Math.sin(angle) * .294, .85, Math.cos(angle) * .294);
+        panel.rotation.set(-.06, angle, 0, 'YXZ');
+        panel.castShadow = false;
+        panel.userData.noCollision = panel.userData.noProjectileHit = true;
+      }
+
       // Capitel
       part(new THREE.BoxGeometry(0.8, 0.14, 0.8), this.mats.stoneTrim, group, 0, PEDESTAL_HEIGHT - 0.21, 0);
       part(new THREE.CylinderGeometry(0.34, 0.28, 0.14, 8), this.mats.stone, group, 0, PEDESTAL_HEIGHT - 0.07, 0);
@@ -287,11 +296,11 @@ export class Portal {
       // Luz da chave (criada desde o início com intensidade 0
       // para não recompilar shaders quando acender)
       const keyHeight = PEDESTAL_HEIGHT + 0.3;
-      const light = new THREE.PointLight(KEY_COLORS.light, 0, 9, 1.5);
+      const light = new THREE.PointLight(key.color, 0, 9, 1.5);
       light.position.set(0, keyHeight + 0.2, 0);
       group.add(light);
 
-      this.pedestals.push({ group, light, keyHeight, orb: null, t: 0 });
+      this.pedestals.push({ key, group, light, keyHeight, orb: null, t: 0 });
     }
   }
 
@@ -303,7 +312,8 @@ export class Portal {
   }
 
   _placeKey(pedestal) {
-    const orb = createKeyOrb();
+    const orb = createKeyOrb(pedestal.key);
+    this.audio.play('place');
     orb.position.set(0, pedestal.keyHeight + 1.2, 0);
     pedestal.group.add(orb);
 
@@ -334,7 +344,7 @@ export class Portal {
 
         if (dist <= PLACE_DISTANCE &&
             Math.abs(playerPosition.y - tmp.y) < 4 &&
-            this.keySystem.takeKey()) {
+            this.keySystem.takeKey(pedestal.key.id)) {
           this._placeKey(pedestal);
         }
         continue;
@@ -352,6 +362,18 @@ export class Portal {
     this._updateHatch(delta);
   }
 
+  containsPlayer(position) {
+    return this.state === 'open' &&
+      Math.hypot(position.x - this.root.position.x, position.z - this.root.position.z) < HATCH_RADIUS - .38 &&
+      position.y >= 1.9 && position.y <= 3.0;
+  }
+
+  close() {
+    this.state = 'closing';
+    this.timer = 0;
+    this.audio.play('portal');
+  }
+
   _updateHatch(delta) {
     if (this.state === 'closed') return;
 
@@ -361,11 +383,12 @@ export class Portal {
       this.state = 'opening';
       this.timer = 0;
       this.beam.visible = true;
-      showMessage('O portal foi aberto!', 2.5);
     }
 
-    if (this.state === 'opening' || this.state === 'open') {
-      const k = THREE.MathUtils.smootherstep(Math.min(this.timer / OPEN_DURATION, 1), 0, 1);
+    if (this.state === 'opening' || this.state === 'open' || this.state === 'closing') {
+      const k = this.state === 'closing'
+        ? 1 - THREE.MathUtils.smootherstep(this.timer, 0, 1.1)
+        : THREE.MathUtils.smootherstep(this.timer, 0, OPEN_DURATION);
 
       // Folhas giram nas dobradiças até ficarem em pé
       for (const leaf of this.leaves) {
@@ -384,7 +407,11 @@ export class Portal {
 
       if (this.state === 'opening' && this.timer >= OPEN_DURATION) {
         this.state = 'open';
-        if (typeof this.onOpen === 'function') this.onOpen();
+        showMessage('Entre no portal para escapar.');
+      }
+      if (this.state === 'closing' && k === 0) {
+        this.beam.visible = false;
+        this.state = 'closed';
       }
     }
   }
