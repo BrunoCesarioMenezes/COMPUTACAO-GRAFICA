@@ -40,6 +40,7 @@ loadingManager.onError = url => {
 
 function showError(error) {
   state = 'error';
+  screen.dataset.phase = state;
   console.error(error);
   title.textContent = 'Falha no carregamento';
   status.textContent = 'Recarregue a página para tentar de novo.';
@@ -80,6 +81,7 @@ function init() {
   function finish(victory) {
     if (state !== 'playing') return;
     state = victory ? 'victory' : 'defeat';
+    screen.dataset.phase = state;
     if (victory) portal.close();
     weapon.setVisible(false);
     shots.clear();
@@ -122,7 +124,13 @@ function init() {
   });
 
   window.addEventListener('keydown', event => {
-    if (state !== 'playing' || event.repeat) return;
+    if (state !== 'playing') return;
+    if (event.code === 'F1') {
+      event.preventDefault();
+      if (!event.repeat) controls.open = !controls.open;
+      return;
+    }
+    if (event.repeat) return;
     switch (event.code) {
       case 'KeyH': lighting.toggle(); break;
       case 'KeyK': keys.toggleAllKeys(); break;
@@ -188,6 +196,7 @@ try {
       return;
     }
     state = 'ready';
+    screen.dataset.phase = state;
     progress.hidden = true;
     status.textContent = 'Derrote os guardiões, reúna as quatro chaves e atravesse o portal.';
     action.disabled = false;

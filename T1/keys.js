@@ -189,6 +189,7 @@ export class KeySystem {
     this.hud.id = 'key-hud';
     this.hud.className = 'hud-panel';
     this.hud.innerHTML = `
+      <span class="key-banner" aria-hidden="true">⚜</span>
       <div class="hud-title">Chaves</div>
       <div class="key-icons"></div>
       <div class="key-status"></div>

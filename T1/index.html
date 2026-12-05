@@ -5,13 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>T3 · Castelo de Bodiam</title>
   <link rel="icon" href="../favicon.ico">
+  <link rel="preload" href="assets/fonts/GrenzeGotisch.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="webgl-output"></div>
 
-  <section id="game-screen" aria-labelledby="screen-title">
+  <section id="game-screen" data-phase="loading" aria-labelledby="screen-title">
     <div class="screen-panel">
+      <span class="screen-crest heraldic-shield" aria-hidden="true"><span class="crest-mark"></span></span>
       <h1 id="screen-title">Castelo de Bodiam</h1>
       <p id="screen-status" role="status">Preparando o castelo…</p>
       <progress id="load-progress" aria-label="Carregamento" max="1" value="0"></progress>
@@ -20,12 +22,17 @@
   </section>
 
   <section id="health" class="hud-panel" aria-label="Vida do jogador" hidden>
+    <span class="health-crest heraldic-shield" aria-hidden="true"><span class="crest-mark">✦</span></span>
     <label for="health-bar">Vida <span id="health-status"></span></label>
     <progress id="health-bar" max="100" value="100"></progress>
   </section>
 
   <details id="controls" class="hud-panel" hidden>
-    <summary>Controles</summary>
+    <summary>
+      <span class="book-icon" aria-hidden="true"></span>
+      <span>Controles</span>
+      <kbd>F1</kbd>
+    </summary>
     <dl>
       <dt>W A S D / setas</dt><dd>Movimentar</dd>
       <dt>Shift</dt><dd>Correr</dd>

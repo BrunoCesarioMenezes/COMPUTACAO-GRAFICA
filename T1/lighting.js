@@ -129,6 +129,11 @@ export class LightingSystem {
 
     this.clockLabel.id = 'time-hud';
     this.clockLabel.className = 'hud-panel';
+    this.clockIcon = document.createElement('span');
+    this.clockIcon.className = 'clock-icon';
+    this.clockIcon.setAttribute('aria-hidden', 'true');
+    this.clockText = document.createElement('span');
+    this.clockLabel.append(this.clockIcon, this.clockText);
     document.body.appendChild(this.clockLabel);
   }
 
@@ -156,7 +161,9 @@ export class LightingSystem {
     this.renderer.setClearColor(this.scene.background);
     this.scene.fog = new THREE.Fog(p.fog.color, p.fog.near, p.fog.far);
 
-    this.clockLabel.textContent = `${this.isNight ? 'Noite' : 'Dia'} · ${p.label}`;
+    this.clockLabel.dataset.period = this.isNight ? 'night' : 'day';
+    this.clockIcon.textContent = this.isNight ? '☾' : '☀';
+    this.clockText.textContent = `${this.isNight ? 'Noite' : 'Dia'} · ${p.label}`;
 
     this.listeners.forEach(fn => fn(this.isNight));
   }

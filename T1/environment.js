@@ -73,8 +73,10 @@ function tile(parent, name, width, depth, x, z, height, material) {
   return mesh;
 }
 
+const MOAT_WIDTH = 250;
+
 function createLandscape(parent, materials) {
-  const cell = 250;
+  const cell = MOAT_WIDTH;
   for (let x = -1; x <= 1; x++) {
     for (let z = -1; z <= 1; z++) {
       if (x || z) tile(parent, 'Campo externo', cell, cell, x * cell, z * cell, .20, materials.grass);
@@ -101,11 +103,39 @@ function addTrees(parent, models) {
     return seed / 4294967296;
   }
 
-  for (let i = 0; i < 104; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const approach = i < 24;
-    const x = side * (approach ? 6 + random() * 24 : 133 + random() * 61);
-    const z = approach ? -132 - random() * 85 : -218 + random() * 368;
+  const halfMoat = MOAT_WIDTH / 2;
+  const sites = [];
+  const banks = [
+    { name: 'oeste', position: (along, edge) => [-edge, along] },
+    { name: 'leste', position: (along, edge) => [edge, along] },
+    { name: 'norte', position: (along, edge) => [along, edge] },
+    { name: 'sul', position: (along, edge) => [along, -edge] }
+  ];
+  // Duas faixas escalonadas concentram as copas atrás dos caminhos da margem.
+  for (const bank of banks) {
+    for (const { offset, gap, start } of [
+      { offset: 9, gap: 7.9, start: -119 },
+      { offset: 20, gap: 11.6, start: -114 },
+      { offset: 37, gap: 29, start: -108 }
+    ]) {
+      for (let along = start; along < 121; along += gap) {
+        const jittered = along + (random() - .5) * gap * .65;
+        if (bank.name === 'sul' && Math.abs(jittered) < 7.5) continue;
+        const edge = halfMoat + offset + (random() - .5) * 6;
+        const [x, z] = bank.position(jittered, edge);
+        sites.push({ x, z, sector: `${bank.name} ${Math.floor((along + halfMoat) / 63)}` });
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      const x = side * (9 + (i % 2) * 12 + random() * 4);
+      const z = -155 - i * 5.7 - random() * 3;
+      sites.push({ x, z, sector: 'acesso' });
+    }
+  }
+
+  for (const [i, { x, z, sector }] of sites.entries()) {
     const type = i % 9 === 0 ? 'maple' : 'pine';
     const height = (type === 'maple' ? 8 : 6.4) * (.8 + random() * .55);
     const { bounds } = models[type];
@@ -118,8 +148,7 @@ function addTrees(parent, models) {
     const transform = tree.matrix.clone().multiply(
       new THREE.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z)
     );
-    const sector = approach ? 'acesso' : z < 0 ? 'margem sul' : 'margem norte';
-    const key = `${type} ${sector} ${side}`;
+    const key = `${type} ${sector}`;
     if (!batches.has(key)) batches.set(key, { type, sector, transforms: [] });
     batches.get(key).transforms.push(transform);
 
@@ -145,7 +174,7 @@ export function createEnvironment(scene, castle, portal, manager) {
   const normals = loader.load('../assets/textures/NormalMapping/waternormals.jpg', map => {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
   });
-  const water = new Water(new THREE.PlaneGeometry(250, 250), {
+  const water = new Water(new THREE.PlaneGeometry(MOAT_WIDTH, MOAT_WIDTH), {
     textureWidth: 512, textureHeight: 512, waterNormals: normals,
     sunDirection: new THREE.Vector3(-.57, .53, .63).normalize(), distortionScale: 2.1,
     fog: true

@@ -36,6 +36,9 @@ import { CSG } from '../libs/other/CSGMesh.js';
 // FUNÇÕES BÁSICAS
 // ================================================================
 
+// A fundação dos muros e das torres deve atravessar o nível da água (y = -1).
+const FOUNDATION_DEPTH = 2.6;
+
 function mesh(
   geometry,
   material,
@@ -466,9 +469,9 @@ function createCornerTower(
   // ==============================================================
 
   const towerBase = csgMesh(
-    new THREE.CylinderGeometry(radius, radius, height, 40),
+    new THREE.CylinderGeometry(radius, radius, height + FOUNDATION_DEPTH, 40),
     x,
-    height / 2,
+    (height - FOUNDATION_DEPTH) / 2,
     z
   );
 
@@ -673,9 +676,9 @@ function createRectTower(
 
   if (hasWalkthrough || csgArrowSlits) {
     const base = csgMesh(
-      new THREE.BoxGeometry(width, height, depth),
+      new THREE.BoxGeometry(width, height + FOUNDATION_DEPTH, depth),
       0,
-      height / 2,
+      (height - FOUNDATION_DEPTH) / 2,
       0
     );
     const passageWidth = 5.2;
@@ -745,10 +748,10 @@ function createRectTower(
       group,
       mats.stone,
       width,
-      height,
+      height + FOUNDATION_DEPTH,
       depth,
       0,
-      height / 2,
+      (height - FOUNDATION_DEPTH) / 2,
       0
     );
   }
@@ -3078,9 +3081,11 @@ function createCSGWallBody(parent, material, cfg) {
   const { axis, fixed, start, end, height, thickness } = cfg;
   const length = end - start;
   const center = (start + end) / 2;
+  const bodyHeight = height + FOUNDATION_DEPTH;
+  const bodyY = (height - FOUNDATION_DEPTH) / 2;
   const base = axis === 'x'
-    ? csgMesh(new THREE.BoxGeometry(length, height, thickness), center, height / 2, fixed)
-    : csgMesh(new THREE.BoxGeometry(thickness, height, length), fixed, height / 2, center);
+    ? csgMesh(new THREE.BoxGeometry(length, bodyHeight, thickness), center, bodyY, fixed)
+    : csgMesh(new THREE.BoxGeometry(thickness, bodyHeight, length), fixed, bodyY, center);
 
   const cutters = [];
   const margin = 7;
@@ -3117,9 +3122,9 @@ function createCSGPortico(parent, mats, cfg) {
     name = 'Pórtico principal com arco CSG'
   } = cfg;
   const base = csgMesh(
-    new THREE.BoxGeometry(width, height, depth),
+    new THREE.BoxGeometry(width, height + FOUNDATION_DEPTH, depth),
     0,
-    height / 2,
+    (height - FOUNDATION_DEPTH) / 2,
     z
   );
   const cutters = createArchedCutters({
