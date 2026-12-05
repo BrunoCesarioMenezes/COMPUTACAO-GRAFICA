@@ -4,58 +4,24 @@ import Fire from '../libs/util/shaders/fire.js';
 import { applySurfaceUVs } from './materials.js';
 import { loadScenery, addSceneryInstances } from './scenery.js';
 
-const noise = `
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f*f*(3.0-2.0*f);
-    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
-               mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
-  }
-`;
+// Carrega os arquivos GLSL junto com os demais recursos do ambiente.
+async function loadShaders(manager) {
+  const loader = new THREE.FileLoader(manager);
+  const [vertexShader, fragmentShader] = await Promise.all([
+    loader.loadAsync(new URL('./assets/shaders/sky.vert', import.meta.url).href),
+    loader.loadAsync(new URL('./assets/shaders/sky.frag', import.meta.url).href)
+  ]);
+  return { vertexShader, fragmentShader };
+}
 
-function createSky(night) {
+function createSky(shaders, night, skyTime) {
   const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { time: { value: 0 } },
-    defines: night ? { NIGHT: 1 } : {},
-    vertexShader: `
-      varying vec3 direction;
-      void main() {
-        direction = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform float time;
-      varying vec3 direction;
-      ${noise}
-      void main() {
-        vec3 d = normalize(direction);
-        float altitude = max(d.y, 0.0);
-        vec2 clouds = d.xz / (altitude + .23) * 3.0 + vec2(time * .025, time * .018);
-        float density = noise(clouds) * .57 + noise(clouds * 2.0) * .28 + noise(clouds * 4.0) * .15;
-        float cloud = smoothstep(.48, .73, density) * smoothstep(.0, .13, altitude);
-        #ifdef NIGHT
-          vec3 color = mix(vec3(.045,.075,.14), vec3(.007,.015,.04), sqrt(altitude));
-          vec3 moon = normalize(vec3(-.57,.53,.63));
-          float m = length(d - moon);
-          color += vec3(.30,.42,.63) * exp(-19.0*m);
-          color += vec3(.72,.81,.88) * (1.0-smoothstep(.041,.045,m));
-          vec2 stars = vec2(atan(d.z,d.x), asin(d.y)) * 93.0;
-          float seed = hash(floor(stars));
-          float star = smoothstep(.986,.999,seed) * (1.0-smoothstep(.035,.2,length(fract(stars)-.5)));
-          color += star * (.55 + .45*sin(time*2.0+seed*90.0)) * smoothstep(.03,.18,altitude);
-          color = mix(color, vec3(.045,.064,.105), cloud*.8);
-        #else
-          vec3 color = mix(vec3(.59,.71,.77), vec3(.10,.33,.60), sqrt(altitude));
-          float sun = length(d - normalize(vec3(-.57,.53,.63)));
-          color += vec3(.62,.40,.19)*exp(-9.0*sun);
-          color += vec3(1.0,.8,.42)*(1.0-smoothstep(.038,.045,sun));
-          color = mix(color, vec3(.85,.90,.92), cloud*.91);
-        #endif
-        gl_FragColor = vec4(color, 1.0);
-        #include <colorspace_fragment>
-      }`
+    ...shaders,
+    glslVersion: THREE.GLSL3,
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: { uTime: skyTime },
+    defines: night ? { NIGHT: 1 } : {}
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(780, 40, 24), material);
   sky.renderOrder = -100;
@@ -65,7 +31,7 @@ function createSky(night) {
 }
 
 function tile(parent, name, width, depth, x, z, height, material) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, .36, depth), material);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 1.2, depth), material);
   mesh.name = name;
   mesh.position.set(x, height - .18, z);
   mesh.receiveShadow = true;
@@ -79,10 +45,10 @@ function createLandscape(parent, materials) {
   const cell = MOAT_WIDTH;
   for (let x = -1; x <= 1; x++) {
     for (let z = -1; z <= 1; z++) {
-      if (x || z) tile(parent, 'Campo externo', cell, cell, x * cell, z * cell, .20, materials.grass);
+      if (x || z) tile(parent, 'Campo externo', cell, cell, x * cell, z * cell, -0.4, materials.grass);
     }
   }
-  tile(parent, 'Estrada até a ilha', 5.3, 125, 0, -168, .245, materials.sand);
+  tile(parent, 'Estrada até a ilha', 5.3, 125, 0, -168, -.185, materials.sand);
   tile(parent, 'Estrada oeste', 125, 5.3, -62, -230, .245, materials.sand);
   tile(parent, 'Estrada leste', 125, 5.3, 62, -230, .245, materials.sand);
   tile(parent, 'Estrada oeste da margem', 5.3, 355, -125, -52.5, .245, materials.sand);
@@ -181,15 +147,25 @@ export function createEnvironment(scene, castle, portal, manager) {
   });
   water.rotation.x = -Math.PI / 2;
   water.position.y = -1;
-  water.userData.noCollision = water.userData.noProjectileHit = true;
+  water.userData.noCollision = true;
+  water.userData.noProjectileHit = true;
   scene.add(water);
 
-  const skies = [createSky(false), createSky(true)];
-  scene.add(...skies);
+  const skies = [];
+  const skyTime = { value: 0 };
+  let nightMode = false;
+  const skiesReady = loadShaders(manager).then(shaders => {
+    const daySky = createSky(shaders, false, skyTime);
+    const nightSky = createSky(shaders, true, skyTime);
+    daySky.visible = !nightMode;
+    nightSky.visible = nightMode;
+    skies.push(daySky, nightSky);
+    scene.add(daySky, nightSky);
+  });
 
   const fireMap = loader.load('../assets/textures/fire.png');
   const torches = [];
-  const ready = loadScenery(manager).then(models => {
+  const sceneryReady = loadScenery(manager).then(models => {
     addTrees(landscape, models);
 
     const anchors = [...castle.torchAnchors];
@@ -233,18 +209,19 @@ export function createEnvironment(scene, castle, portal, manager) {
   let fireTime = 0;
   const fireClock = { update() {}, getElapsed: () => fireTime };
   return {
-    ready,
+    ready: Promise.all([skiesReady, sceneryReady]),
     setNight(night) {
-      skies[0].visible = !night;
-      skies[1].visible = night;
+      nightMode = night;
+      if (skies.length) {
+        skies[0].visible = !night;
+        skies[1].visible = night;
+      }
       water.material.uniforms.waterColor.value.set(night ? 0x182c30 : 0x4c6750);
       water.material.uniforms.sunColor.value.set(night ? 0x99abd0 : 0xffedd0);
     },
     update(delta, time, camera, night) {
-      for (const sky of skies) {
-        sky.position.copy(camera.position);
-        sky.material.uniforms.time.value = time;
-      }
+      skyTime.value = time;
+      for (const sky of skies) sky.position.copy(camera.position);
       water.material.uniforms.time.value += delta * .58;
       for (const { flame, light, phase, scale } of torches) {
         light.intensity = scale * ((night ? 23 : 10) + 2 * Math.sin(time * 9 + phase) + Math.sin(time * 17 + phase));

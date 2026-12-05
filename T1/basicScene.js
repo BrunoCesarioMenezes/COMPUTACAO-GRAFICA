@@ -70,8 +70,11 @@ function init() {
   setCombatHandlers(() => {
     if (weapon.shoot()) audio.play('shoot');
   }, active => weapon.setShieldActive(active));
+
   enemies.onEnemyKilled = (enemy, position) => keys.dropKey(position, enemy.key);
+
   weapon.onHit = hit => enemies.handleHit(hit);
+
   lighting.onChange(night => {
     enemies.setNight(night);
     environment.setNight(night);
@@ -106,6 +109,7 @@ function init() {
       lockPlayer();
     }
   });
+
   keys.hud.hidden = true;
   lighting.clockLabel.hidden = true;
   renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
@@ -113,13 +117,19 @@ function init() {
   const raycaster = new THREE.Raycaster();
   const mouse = new THREE.Vector2();
   const doorPanels = castle.doors.map(door => door.panel);
+
   renderer.domElement.addEventListener('pointerdown', event => {
     if (state !== 'playing' || !getIsOrbitMode() || event.button !== 0) return;
+
     const rect = renderer.domElement.getBoundingClientRect();
+
     mouse.set((event.clientX - rect.left) / rect.width * 2 - 1,
       -(event.clientY - rect.top) / rect.height * 2 + 1);
+
     raycaster.setFromCamera(mouse, camera);
+
     const [hit] = raycaster.intersectObjects(doorPanels, true);
+
     if (hit) toggleDoorByObject(castle.doors, hit.object);
   });
 
@@ -140,6 +150,7 @@ function init() {
         break;
     }
   });
+
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -148,6 +159,7 @@ function init() {
 
   const clock = new THREE.Clock();
   let time = 0;
+
   function render() {
     requestAnimationFrame(render);
     const delta = Math.min(clock.getDelta(), .05);
